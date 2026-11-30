@@ -22,7 +22,7 @@ import { private_projectResponseModel } from "../../../entities/project";
 import { TaskResponseModel_1, toPublicTask } from "../../../entities/task";
 import { TASK_CANCELLED_MESSAGE } from "../../../../src/domain/constants/task";
 import { toPerImageColumns } from "../../../../src/domain/utils/per-image-columns";
-import { SAMPLE_COLUMNS } from "../../../../src/domain/use-cases/export/export-metadata";
+import { aaInUvp6Unit, SAMPLE_COLUMNS } from "../../../../src/domain/use-cases/export/export-metadata";
 import { readParquet } from "../../../helpers/parquet";
 import { zipEntryBuffer } from "../../../helpers/zip";
 
@@ -308,6 +308,9 @@ describe("ExportRawData — produced archive", () => {
                 ecotaxa_sample_imported: false,
                 number_of_black: BigInt(0),
                 ctd_import_utc_date_time: null,
+                sample_type: "depth",
+                instrument_settings_aa: 3000,
+                instrument_settings_pixel_size_mm: 0.092,
             });
             expect(row.sample_import_utc_date_time).toEqual(new Date(sampleModel_1.sample_creation_utc_date_time));
             // The fixture's sampling date is not a readable date: text in a TSV, no value here.
@@ -395,6 +398,19 @@ describe("ExportRawData — produced archive", () => {
             const { rows: project_rows } = parseTsv(await zipEntryContent(zip_path(), "metadata/projects.tsv"));
             expect(project_rows[0].project_creation_utc_date_time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
             expect(project_rows[0].project_export_utc_date_time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+        });
+
+        test("sample_type is lowercase, aa is in the UVP6 unit and pixel size in mm, for every instrument", async () => {
+            const uvp6 = validated(sampleModel_2, { sample_id: 9, project_id: 1, instrument_settings_aa: 0.0023, instrument_settings_pixel_size_mm: 0.073 });
+            await runExport([...samples, uvp6], ["metadata"], [project({ project_id: 1 })]);
+
+            const { rows } = parseTsv(await zipEntryContent(zip_path(), "metadata/samples.tsv"));
+            expect(rows.map(r => [r.ecopart_sample_id, r.sample_type, r.instrument_settings_aa, r.instrument_settings_pixel_size_mm])).toEqual([
+                ["3", "time", "1130", "0.073"],
+                ["7", "depth", "3000", "0.092"],
+                // 0.0023 × 1e6 is 2299.9999999999995 in floating point
+                ["9", "time", "2300", "0.073"],
+            ]);
         });
 
         test("per-project counters reflect the DB totals and what this export really contains", async () => {
@@ -699,5 +715,19 @@ describe("ExportRawData — produced archive", () => {
                 expect(readme).toContain(`\`${column}\``);
             }
         });
+    });
+});
+
+describe("aaInUvp6Unit", () => {
+    test("multiplies mm² per pixel by 10⁶ without float noise : ok", () => {
+        expect(aaInUvp6Unit(0.0023)).toBe(2300);
+        expect(aaInUvp6Unit(0.0036191)).toBe(3619.1);
+        expect(aaInUvp6Unit(0.00113)).toBe(1130);
+    });
+
+    test("a missing or unreadable aa stays missing : ok", () => {
+        expect(aaInUvp6Unit(null)).toBeNull();
+        expect(aaInUvp6Unit(undefined)).toBeNull();
+        expect(aaInUvp6Unit(NaN)).toBeNull();
     });
 });
