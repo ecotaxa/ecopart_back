@@ -148,6 +148,15 @@ function cell(value: TableValue | undefined): TableValue {
     return value ?? null;
 }
 
+// The database keeps `aa` in mm² per pixel, the unit the ESD computations use. The exported column is
+// in the unit of the UVP6 `metadata.ini` for every instrument, µm² per pixel (mm² per pixel × 10⁶):
+// Julie Coustenoble, 30 Nov 2026. toPrecision drops the float noise of the product
+// (0.0023 × 1e6 = 2299.9999999999995).
+export function aaInUvp6Unit(aa_mm2: number | null | undefined): number | null {
+    if (aa_mm2 === null || aa_mm2 === undefined || !Number.isFinite(aa_mm2)) return null;
+    return Number((aa_mm2 * 1e6).toPrecision(12));
+}
+
 export class ExportMetadataWriter {
     constructor(
         private sampleRepository: SampleRepository,
@@ -255,7 +264,8 @@ export class ExportMetadataWriter {
             ecopart_sample_id: cell(sample.sample_id),
             sample_name: cell(sample.sample_name),
             sample_comment: cell(sample.comment),
-            sample_type: cell(sample.sample_type_label),
+            // `depth` or `time`, spelled as `subsample_bin_type` in the particle table.
+            sample_type: cell(sample.sample_type_label?.toLowerCase()),
             sampling_utc_date_time: dateValue(sample.sampling_utc_date_time),
             sample_import_utc_date_time: dateValue(sample.sample_creation_utc_date_time),
             sample_max_pressure: cell(sample.max_pressure),
@@ -277,7 +287,7 @@ export class ExportMetadataWriter {
             ecotaxa_import_status_label: cell(sample.ecotaxa_import_status_label),
             ecotaxa_sample_task_id: cell(sample.ecotaxa_sample_task_id),
             instrument_settings_serial_number: cell(sample.instrument_serial_number),
-            instrument_settings_aa: cell(sample.instrument_settings_aa),
+            instrument_settings_aa: aaInUvp6Unit(sample.instrument_settings_aa),
             instrument_settings_exp: cell(sample.instrument_settings_exp),
             instrument_settings_image_volume_l: cell(sample.instrument_settings_image_volume_l),
             instrument_settings_pixel_size_mm: cell(sample.instrument_settings_pixel_size_mm),
