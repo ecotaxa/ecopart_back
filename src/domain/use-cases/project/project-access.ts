@@ -25,7 +25,7 @@ export type ProjectAction =
     | "export_particles"  // binned export (product 1)
     | "export_ecotaxa"    // EcoTaxa classification data
     | "export_archive"    // archive recovery (raw export): the files the members imported
-    | "import"            // import samples, CTD and EcoTaxa samples, validate QC, regenerate pivots
+    | "import"            // import samples, CTD and EcoTaxa samples, validate QC
     | "manage";           // edit metadata and privileges, backup, delete
 
 export function isProjectActionAllowed(role: ProjectRole, privacy: ProjectPrivacyLevel, action: ProjectAction): boolean {

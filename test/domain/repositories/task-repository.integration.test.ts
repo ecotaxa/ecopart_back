@@ -378,6 +378,25 @@ describe('task repository (integration)', () => {
                 [TaskType.Import_Backup, TaskType.Export_Backup])).resolves.toEqual(expect.any(Number))
         })
 
+        test('a task without project conflicts with an active task of the given types on any project, or on none', async () => {
+            const regeneration = (task_project_id?: number) => taskRepo.createTaskUnlessActive(
+                { task_type: TaskType.Regenerate_Pivot, task_status: TasksStatus.Pending, task_owner_id: owner_id, task_project_id, task_params: {} },
+                [TaskType.Regenerate_Pivot])
+
+            const [first, second] = await Promise.all([regeneration(), regeneration()])
+            expect(first).toEqual(expect.any(Number))
+            expect(second).toBeNull()
+
+            await taskRepo.startTask({ task_id: first as number })
+            await taskRepo.finishTask({ task_id: first as number })
+            const on_project = await newTask(TaskType.Regenerate_Pivot, project_2)
+            expect(await regeneration()).toBeNull()
+
+            await taskRepo.startTask({ task_id: on_project })
+            await taskRepo.finishTask({ task_id: on_project })
+            expect(await regeneration()).toEqual(expect.any(Number))
+        })
+
         test('a task whose log cannot be written still ends in ERROR when it fails', async () => {
             const task_id = await newTask()
             // as if the server stopped between the task creation and the recording of its log path

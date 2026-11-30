@@ -732,22 +732,23 @@ export class TaskRepositoryImpl implements TaskRepository {
 
     // Checks and creations run one at a time (single server process), so two requests cannot both
     // see "no active task" and both create one. Returns null, creating nothing, when a task of one
-    // of the conflicting types is still active on the project.
+    // of the conflicting types is still active on the project, or anywhere for a task without project.
     private creationQueue: Promise<unknown> = Promise.resolve();
 
     async createTaskUnlessActive(task: PublicTaskRequestCreationModel, conflicting_types: TaskType[]): Promise<number | null> {
         const result = this.creationQueue.then(async () => {
-            if (task.task_project_id !== undefined && await this.hasActiveTask(task.task_project_id, conflicting_types)) return null;
+            if (await this.hasActiveTask(task.task_project_id, conflicting_types)) return null;
             return await this.createTask(task);
         });
         this.creationQueue = result.catch(() => undefined);
         return result;
     }
 
-    async hasActiveTask(project_id: number, task_types: TaskType[]): Promise<boolean> {
+    // Without project_id, a task of those types counts whatever its project, or without one.
+    async hasActiveTask(project_id: number | undefined, task_types: TaskType[]): Promise<boolean> {
         const result = await this.taskDataSource.getAll({
             filter: [
-                { field: "task_project_id", operator: "=", value: project_id },
+                ...(project_id !== undefined ? [{ field: "task_project_id", operator: "=", value: project_id }] : []),
                 { field: "task_type_id", operator: "IN", value: await this.getTypeIds(task_types) },
                 { field: "task_status_id", operator: "IN", value: await this.getStatusIds(this.activeStatuses) },
             ],
