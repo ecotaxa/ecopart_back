@@ -14,7 +14,7 @@ export interface ProjectRepository {
     getProject(project: ProjectRequestModel): Promise<ProjectResponseModel | null>;
     computeDefaultDepthOffset(instrument_model: string): number | undefined;
     deleteProject(project: ProjectRequestModel): Promise<number>;
-    standardGetProjects(options: PreparedSearchOptions): Promise<SearchResult<ProjectResponseModel>>;
+    standardGetProjects(options: PreparedSearchOptions, with_sample_counts?: boolean): Promise<SearchResult<ProjectResponseModel>>;
     ensureFolderStructureForBackup(root_folder_path: string): Promise<void>;
     copyL0bToProjectFolder(source_folder: string, dest_folder: string, skip_already_imported: boolean, log?: TaskLogger): Promise<void>;
     removeInterruptedWriteLeftovers(project_id: number): Promise<string[]>;

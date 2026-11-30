@@ -49,8 +49,9 @@ export class SearchProject implements SearchProjectsUseCase {
         // Apply additional filters
         prepared_options = await this.applyAdditionalFilters(current_user, user_is_admin, prepared_options);
 
-        // Fetch projects based on prepared search options
-        const result: SearchResult<ProjectResponseModel> = await this.projectRepository.standardGetProjects(prepared_options);
+        // Fetch projects based on prepared search options, with their sample totals. The totals are
+        // shown to every user, private projects included, until that access is redefined (TODO.md).
+        const result: SearchResult<ProjectResponseModel> = await this.projectRepository.standardGetProjects(prepared_options, true);
 
         // Map projects to public project response models, as seen from the user's role on each
         const projects = await this.mapToPublicProjects(current_user, user_is_admin, result);
