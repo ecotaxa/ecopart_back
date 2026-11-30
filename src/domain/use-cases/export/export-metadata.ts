@@ -89,7 +89,7 @@ export const SAMPLE_COLUMNS: TableColumn[] = [
     { name: "instrument_settings_aa", type: "double" },
     { name: "instrument_settings_exp", type: "double" },
     { name: "instrument_settings_image_volume_l", type: "double" },
-    { name: "instrument_settings_pixel_size_mm", type: "double" },
+    { name: "instrument_settings_pixel_size_um", type: "double" },
     { name: "instrument_settings_depth_offset_m", type: "double" },
     { name: "instrument_settings_acq_pressure_gain", type: "double" },
     { name: "instrument_settings_particule_minimum_area_pixels", type: "double" },
@@ -148,13 +148,21 @@ function cell(value: TableValue | undefined): TableValue {
     return value ?? null;
 }
 
-// The database keeps `aa` in mm² per pixel, the unit the ESD computations use. The exported column is
-// in the unit of the UVP6 `metadata.ini` for every instrument, µm² per pixel (mm² per pixel × 10⁶):
-// Julie Coustenoble, 30 Nov 2026. toPrecision drops the float noise of the product
+// The database keeps `aa` in mm² per pixel and the pixel size in mm, the units the computations use.
+// The exported columns are in the units of the UVP6 `metadata.ini` for every instrument, µm² per pixel
+// and µm (Julie Coustenoble, 30 Nov 2026). toPrecision drops the float noise of the product
 // (0.0023 × 1e6 = 2299.9999999999995).
+function scaled(value: number | null | undefined, factor: number): number | null {
+    if (value === null || value === undefined || !Number.isFinite(value)) return null;
+    return Number((value * factor).toPrecision(12));
+}
+
 export function aaInUvp6Unit(aa_mm2: number | null | undefined): number | null {
-    if (aa_mm2 === null || aa_mm2 === undefined || !Number.isFinite(aa_mm2)) return null;
-    return Number((aa_mm2 * 1e6).toPrecision(12));
+    return scaled(aa_mm2, 1e6);
+}
+
+export function pixelSizeInUvp6Unit(pixel_size_mm: number | null | undefined): number | null {
+    return scaled(pixel_size_mm, 1e3);
 }
 
 export class ExportMetadataWriter {
@@ -290,7 +298,7 @@ export class ExportMetadataWriter {
             instrument_settings_aa: aaInUvp6Unit(sample.instrument_settings_aa),
             instrument_settings_exp: cell(sample.instrument_settings_exp),
             instrument_settings_image_volume_l: cell(sample.instrument_settings_image_volume_l),
-            instrument_settings_pixel_size_mm: cell(sample.instrument_settings_pixel_size_mm),
+            instrument_settings_pixel_size_um: pixelSizeInUvp6Unit(sample.instrument_settings_pixel_size_mm),
             instrument_settings_depth_offset_m: cell(sample.instrument_settings_depth_offset_m),
             instrument_settings_acq_pressure_gain: cell(sample.instrument_settings_acq_pressure_gain),
             instrument_settings_particule_minimum_area_pixels: cell(sample.instrument_settings_particule_minimum_area_pixels),
