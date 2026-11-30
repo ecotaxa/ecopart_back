@@ -59,6 +59,9 @@ export interface ProjectResponseModel {
     instrument_model: string;
     serial_number: string;
     last_backup_utc_date_time?: string | null;
+    // Computed from the samples, only when the search asks for them.
+    nbr_sample?: number;
+    nbr_ctd_sample?: number;      // samples with an imported CTD file
 }
 export interface ProjectRequestModel {
     project_id: number;
@@ -172,6 +175,9 @@ export interface PublicProjectResponseModel extends Omit<PublicProjectRequestCre
     // Only served to admins and to the project's members and managers (see project-access.ts).
     root_folder_path?: string;
     last_backup_utc_date_time?: string | null;
+    // Returned by the project search, to every user for now (see TODO.md, access to private projects).
+    nbr_sample?: number;
+    nbr_ctd_sample?: number;
 }
 
 export interface ProjectMetadataPersonModel {

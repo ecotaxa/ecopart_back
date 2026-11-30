@@ -3,7 +3,8 @@ import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/se
 
 export interface ProjectDataSource {
     create(project: ProjectRequestCreationModel): Promise<number>;
-    getAll(options: PreparedSearchOptions): Promise<SearchResult<ProjectResponseModel>>;
+    // `nbr_sample` / `nbr_ctd_sample` can be filtered and sorted on; with `with_sample_counts` they are also returned.
+    getAll(options: PreparedSearchOptions, with_sample_counts?: boolean): Promise<SearchResult<ProjectResponseModel>>;
     updateOne(project: ProjectUpdateModel): Promise<number>;
     getOne(project: ProjectRequestModel): Promise<ProjectResponseModel | null>;
     deleteOne(project: ProjectRequestModel): Promise<number>;
