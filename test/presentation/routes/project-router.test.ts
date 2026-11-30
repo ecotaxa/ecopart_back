@@ -85,7 +85,6 @@ class MockIMiddlewareSampleValidation implements IMiddlewareSampleValidation {
     rulesSetVisualQc = []
     rulesSelectSampleCoordinates = []
     rulesPreviewQcGraphs = []
-    rulesRegeneratePivots = []
     rulesDeleteSamples = []
     rulesSampleRequestCreationModel = []
     rulesSampleUpdateModel = []
@@ -160,7 +159,7 @@ describe("Project Router", () => {
         mockGetSampleQcGraphsUseCase = { execute: jest.fn() }
         mockPreviewSamplesQcGraphsUseCase = { execute: jest.fn() }
 
-        server.use("/projects", ProjectRouter(mockMiddlewareAuth, middlewareProjectValidation, middlewareSampleValidation, mockCreateProjectUseCase, mockDeleteProjectUseCase, mockUpdateProjectUseCase, mockSearchProjectsUseCase, {} as any, mockBackupProjectUseCase, mockExportBackupProjectUseCase, mockListImportableSamplesUseCase, mockImportSamplesUseCase, mockDeleteSampleUseCase, mockSearchSamplesUseCase, mockListImportableEcoTaxaSamplesUseCase, mockImportEcoTaxaSamplesUseCase, mockDeleteEcoTaxaSamplesUseCase, mockSearchEcoTaxaSamplesUseCase, mockListImportableCTDSamplesUseCase, mockImportCTDSamplesUseCase, mockListImportedCTDSamplesUseCase, mockDeleteImportedCTDSamplesUseCase, mockListShipsUseCase, {} as any, mockGetSampleQcGraphsUseCase, {} as any, mockPreviewSamplesQcGraphsUseCase, {} as any, mockGetSampleUseCase, {} as any, mockGetProjectStatsUseCase, mockGetProjectsQcStatesUseCase))
+        server.use("/projects", ProjectRouter(mockMiddlewareAuth, middlewareProjectValidation, middlewareSampleValidation, mockCreateProjectUseCase, mockDeleteProjectUseCase, mockUpdateProjectUseCase, mockSearchProjectsUseCase, {} as any, mockBackupProjectUseCase, mockExportBackupProjectUseCase, mockListImportableSamplesUseCase, mockImportSamplesUseCase, mockDeleteSampleUseCase, mockSearchSamplesUseCase, mockListImportableEcoTaxaSamplesUseCase, mockImportEcoTaxaSamplesUseCase, mockDeleteEcoTaxaSamplesUseCase, mockSearchEcoTaxaSamplesUseCase, mockListImportableCTDSamplesUseCase, mockImportCTDSamplesUseCase, mockListImportedCTDSamplesUseCase, mockDeleteImportedCTDSamplesUseCase, mockListShipsUseCase, {} as any, mockGetSampleQcGraphsUseCase, {} as any, mockPreviewSamplesQcGraphsUseCase, {} as any, mockGetSampleUseCase, mockGetProjectStatsUseCase, mockGetProjectsQcStatesUseCase))
     })
 
     beforeEach(() => {

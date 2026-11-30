@@ -27,10 +27,3 @@ export interface Uvp5PivotReport {
     duplicate_image_ids: number;            // frames sharing an image_id with an earlier frame
     integrity_mismatches: number;           // frames whose datfile object counts disagree with the .bru
 }
-
-// Regeneration task options: no sample names = every UVP5 sample of the project; `force` also
-// rebuilds pivots already at the current converter version.
-export interface RegeneratePivotsOptions {
-    sample_names?: string[];
-    force?: boolean;
-}

@@ -8,6 +8,7 @@ import { TaskResponseModel_1 } from "../../../entities/task";
 import { RecoverInterruptedTasks, TASK_INTERRUPTED_MESSAGE } from "../../../../src/domain/use-cases/task/recover-interrupted-tasks";
 import { TASK_CANCELLED_MESSAGE } from "../../../../src/domain/constants/task";
 import { PublicSampleModel } from "../../../../src/domain/entities/sample";
+import { projectResponseModel } from "../../../entities/project";
 
 let mockTaskRepository: TaskRepository;
 let mockProjectRepository: ProjectRepository;
@@ -102,6 +103,37 @@ describe("Recover Interrupted Tasks Use Case", () => {
             expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledWith(5);
             expect(mockSampleRepository.getSample).toBeCalledTimes(0);
             expect(mockTaskRepository.logMessage).toBeCalledWith(task.task_log_file_path, "Interrupted task cleanup, removed unfinished writes in project 5: s1/pivot/s1_Particule.zip.tmp");
+        });
+
+        test("a pivot regeneration of given projects : the unfinished writes of each of them are removed", async () => {
+            const task = { ...TaskResponseModel_1, task_id: 9, task_type: "REGENERATE_PIVOT", task_project_id: undefined, task_status: "RUNNING", task_params: { project_ids: [3, 4], force: false } }
+            jest.spyOn(mockTaskRepository, "getActiveTasks").mockResolvedValue([task])
+            jest.spyOn(mockProjectRepository, "removeInterruptedWriteLeftovers").mockImplementation(async (project_id) => project_id === 4 ? ["s4/pivot/s4_Particule.zip.tmp"] : [])
+            jest.spyOn(mockProjectRepository, "listProjects")
+
+            await recoverInterruptedTasks.execute();
+
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledTimes(2);
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledWith(3);
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledWith(4);
+            expect(mockProjectRepository.listProjects).toBeCalledTimes(0);
+            expect(mockTaskRepository.logMessage).toBeCalledWith(task.task_log_file_path, "Interrupted task cleanup, removed unfinished writes in project 4: s4/pivot/s4_Particule.zip.tmp");
+        });
+
+        test("a pivot regeneration of every project : the unfinished writes of every UVP5 project are removed", async () => {
+            const task = { ...TaskResponseModel_1, task_id: 10, task_type: "REGENERATE_PIVOT", task_project_id: undefined, task_status: "RUNNING", task_params: { project_ids: [], force: true } }
+            jest.spyOn(mockTaskRepository, "getActiveTasks").mockResolvedValue([task])
+            jest.spyOn(mockProjectRepository, "listProjects").mockResolvedValue([
+                { ...projectResponseModel, project_id: 1, instrument_model: "UVP5HD" },
+                { ...projectResponseModel, project_id: 2, instrument_model: "UVP6HF" },
+                { ...projectResponseModel, project_id: 3, instrument_model: "UVP5SD" },
+            ])
+
+            await recoverInterruptedTasks.execute();
+
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledTimes(2);
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledWith(1);
+            expect(mockProjectRepository.removeInterruptedWriteLeftovers).toBeCalledWith(3);
         });
 
         test("an import : the copies of the samples it did not create are removed, the created ones are kept", async () => {

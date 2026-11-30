@@ -55,15 +55,27 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
         const task_files = await this.taskRepository.removeTaskWorkFiles(task.task_id);
         if (task_files.length > 0) await logRemoved(`task folder: ${task_files.join(", ")}`);
 
-        if (task.task_project_id) {
-            const temporary_files = await this.projectRepository.removeInterruptedWriteLeftovers(task.task_project_id);
-            if (temporary_files.length > 0) await logRemoved(`unfinished writes in project ${task.task_project_id}: ${temporary_files.join(", ")}`);
-
-            if (task.task_type === TaskType.Import) {
-                const removed = await this.removeUncreatedSampleCopies(task, task.task_project_id);
-                if (removed.length > 0) await logRemoved(`copies of the samples not created: ${removed.join(", ")}`);
-            }
+        for (const project_id of await this.projectsWrittenBy(task)) {
+            const temporary_files = await this.projectRepository.removeInterruptedWriteLeftovers(project_id);
+            if (temporary_files.length > 0) await logRemoved(`unfinished writes in project ${project_id}: ${temporary_files.join(", ")}`);
         }
+
+        if (task.task_project_id && task.task_type === TaskType.Import) {
+            const removed = await this.removeUncreatedSampleCopies(task, task.task_project_id);
+            if (removed.length > 0) await logRemoved(`copies of the samples not created: ${removed.join(", ")}`);
+        }
+    }
+
+    // The projects whose storage the task may have written in. A pivot regeneration belongs to no
+    // project: it wrote in the UVP5 projects it was given, or in every UVP5 project.
+    private async projectsWrittenBy(task: TaskResponseModel): Promise<number[]> {
+        if (task.task_project_id) return [task.task_project_id];
+        if (task.task_type !== TaskType.Regenerate_Pivot) return [];
+        const project_ids = this.taskParams(task).project_ids;
+        if (Array.isArray(project_ids) && project_ids.length > 0) return project_ids.filter(Number.isInteger);
+        return (await this.projectRepository.listProjects())
+            .filter((project) => project.instrument_model.startsWith("UVP5"))
+            .map((project) => project.project_id);
     }
 
     // An import stopped before creating its samples leaves their copies in the project storage, and

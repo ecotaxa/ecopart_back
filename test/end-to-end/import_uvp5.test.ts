@@ -71,7 +71,6 @@ import { SetSampleVisualQc } from '../../src/domain/use-cases/sample/set-sample-
 import { PreviewSamplesQcGraphs } from '../../src/domain/use-cases/sample/preview-samples-qc-graphs'
 import { SelectSampleCoordinates } from '../../src/domain/use-cases/sample/select-sample-coordinates'
 import { GetSample } from '../../src/domain/use-cases/sample/get-sample'
-import { RegeneratePivots } from '../../src/domain/use-cases/sample/regenerate-pivots'
 import { GetProjectStats } from '../../src/domain/use-cases/project/get-project-stats'
 import { GetProjectsQcStates } from '../../src/domain/use-cases/project/get-projects-qc-states'
 import { ExploreEcoTaxaService } from '../../src/domain/use-cases/explore/explore-ecotaxa'
@@ -337,7 +336,6 @@ describeE2E("End-to-end: UVP5 import (samples / CTD / EcoTaxa, with and without 
             new PreviewSamplesQcGraphs(userRepo, sampleRepo, projectRepo, privilegeRepo, fsStorage),
             new SelectSampleCoordinates(userRepo, sampleRepo, privilegeRepo),
             new GetSample(userRepo, sampleRepo, privilegeRepo, projectRepo),
-            new RegeneratePivots(userRepo, privilegeRepo, projectRepo, sampleRepo, taskRepo),
             new GetProjectStats(userRepo, projectRepo, privilegeRepo, sampleRepo, taskRepo, new ExploreEcoTaxaService(ecotaxaAccountRepo, sampleRepo, projectRepo), new NaturalEarthLandMask()),
             new GetProjectsQcStates(userRepo, projectRepo, privilegeRepo, sampleRepo, new NaturalEarthLandMask()),
         )
