@@ -340,18 +340,31 @@ describe("max pressure of a UVP6 particules.csv", () => {
 
 describe("computeLatitudeAndLongitude (position of the sample header)", () => {
     test("UVP5 header, degrees.minutes : ok, converted to decimal degrees", () => {
-        expect(repo.computeLatitudeAndLongitude("43.4111", "7.1901", "degrees.minutes")).toEqual({ latitude: 43.68517, longitude: 7.31683 });
+        expect(repo.computeLatitudeAndLongitude("s1", "43.4111", "7.1901", "degrees.minutes")).toEqual({ latitude: 43.68517, longitude: 7.31683 });
     });
 
     test("UVP5 header with a decimal part that cannot be minutes : ko", () => {
-        expect(() => repo.computeLatitudeAndLongitude("32.9", "-28.3", "degrees.minutes")).toThrow("Position 32.9 is not in degrees.minutes");
+        expect(() => repo.computeLatitudeAndLongitude("s1", "32.9", "-28.3", "degrees.minutes")).toThrow("Sample s1 has no usable position, latitude 32.9 is not in degrees.minutes (the decimal part holds the minutes and must be below 0.60): correct it in the meta header, then relaunch the import");
     });
 
     test("UVP6 metadata, decimal degrees : ok, left as written", () => {
-        expect(repo.computeLatitudeAndLongitude("43.67861", "7.94152", "decimal degrees")).toEqual({ latitude: 43.67861, longitude: 7.94152 });
+        expect(repo.computeLatitudeAndLongitude("s1", "43.67861", "7.94152", "decimal degrees")).toEqual({ latitude: 43.67861, longitude: 7.94152 });
     });
 
-    test("a position is missing : ko", () => {
-        expect(() => repo.computeLatitudeAndLongitude(undefined, "7.1901", "degrees.minutes")).toThrow("Latitude or longitude not found");
+    test.each([
+        ["missing", undefined, "no latitude"],
+        ["empty", "", "no latitude"],
+        ["nan", "nan", "latitude nan is not a number"],
+    ])("a %s latitude : ko, never a NaN for the NOT NULL column", (_case, latitude, problem) => {
+        expect(() => repo.computeLatitudeAndLongitude("s1", latitude, "7.1901", "degrees.minutes")).toThrow(`Sample s1 has no usable position, ${problem}: correct it in the meta header, then relaunch the import`);
+        expect(() => repo.computeLatitudeAndLongitude("s1", latitude, "7.94152", "decimal degrees")).toThrow(`Sample s1 has no usable position, ${problem}: correct it in its metadata.ini, then relaunch the import`);
+    });
+
+    test("UVP6 metadata outside the latitude and longitude ranges : ko", () => {
+        expect(() => repo.computeLatitudeAndLongitude("s1", "91", "-180.5", "decimal degrees")).toThrow("Sample s1 has no usable position, latitude 91 is outside [-90, 90] and longitude -180.5 is outside [-180, 180]: correct it in its metadata.ini, then relaunch the import");
+    });
+
+    test("UVP5 header outside the latitude range : ko", () => {
+        expect(() => repo.computeLatitudeAndLongitude("s1", "90.1", "7.1901", "degrees.minutes")).toThrow("Sample s1 has no usable position, latitude 90.1 is outside [-90, 90]: correct it in the meta header, then relaunch the import");
     });
 });

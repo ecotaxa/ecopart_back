@@ -13,7 +13,7 @@ import { PreparedSearchOptions, SearchResult } from "../entities/search";
 import { PivotImages, SampleRepository } from "../interfaces/repositories/sample-repository";
 import { TaskLogger } from "../interfaces/repositories/task-repository";
 import { formatBytes } from "../utils/format-bytes";
-import { degreesMinutesProblem, parseUvpCoordinate, UvpCoordinateNotation } from "../utils/uvp-coordinates";
+import { parseUvpCoordinate, positionProblem, UvpCoordinateNotation } from "../utils/uvp-coordinates";
 import { decodeUvpText } from "../utils/decode-uvp-text";
 import { selectMetaHeaderFile } from "../utils/meta-header-file";
 import { readUvpTextLines } from "../utils/text-lines";
@@ -67,8 +67,8 @@ const MAX_CACHED_VIGNETTE_COUNTS = 10_000;
 // the libuv thread pool (4 threads by default): measured on 128 UVP6 samples (0.96 GB), 96 s one by
 // one, 41 s four at a time, 38 s eight at a time. More would only queue behind the pool and the disk.
 const VIGNETTE_COUNT_CONCURRENCY = 4;
-// Bounds the UVP6 operator email cache, same order of size.
-const MAX_CACHED_OPERATOR_EMAIL_CHECKS = 10_000;
+// Bounds the UVP6 metadata.ini check cache, same order of size.
+const MAX_CACHED_METADATA_INI_CHECKS = 10_000;
 // Sample ids per lookup query in getSamplesByIds (twice this many SQL variables).
 const SAMPLE_IDS_PER_QUERY = 5_000;
 // The `metadata.ini` values a UVP6 import cannot do without: NOT NULL columns of the sample, and
@@ -105,8 +105,8 @@ export class SampleRepositoryImpl implements SampleRepository {
     private vignette_counts_in_progress = new Map<string, Promise<number>>();
     // Project folders whose samples are being inspected in the background, see inspectImportableSamplesInBackground.
     private inspections_in_background = new Set<string>();
-    // Operator email problem (null when none) per UVP6 particle archive, see uvp6OperatorEmailProblem.
-    private operator_email_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null }>();
+    // metadata.ini problem (null when none) per UVP6 particle archive, see uvp6MetadataIniProblem.
+    private metadata_ini_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null }>();
 
     constructor(sampleDataSource: SampleDataSource, DATA_STORAGE_FS_STORAGE: string) {
         this.sampleDataSource = sampleDataSource
@@ -312,7 +312,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         // Process sample_type_id
         const sample_type_id = await this.computeSampleTypeId(sample_header.sampleType);
         // Process latitude and longitude
-        const coords = this.computeLatitudeAndLongitude(sample_header.latitude_raw, sample_header.longitude_raw, "degrees.minutes");
+        const coords = this.computeLatitudeAndLongitude(sample_name, sample_header.latitude_raw, sample_header.longitude_raw, "degrees.minutes");
 
         // Construct the sample object
         delete (sample_header as any).sampleType;
@@ -456,7 +456,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         const sample_metadata_ini = await this.getSampleFromMetadataIni(file_system_storage_project_folder, sample_name);
         const sample_type_id = await this.computeSampleTypeId(sample_metadata_ini.sampleType);
         // Process latitude and longitude
-        const coords = this.computeLatitudeAndLongitude(sample_metadata_ini.latitude_raw, sample_metadata_ini.longitude_raw, "decimal degrees");
+        const coords = this.computeLatitudeAndLongitude(sample_name, sample_metadata_ini.latitude_raw, sample_metadata_ini.longitude_raw, "decimal degrees");
         // Compute max_pressure
         const max_pressure = await this.computeMaxPressure(file_system_storage_project_folder, sample_name);
         // Get the vignette-processing settings (gamma + resize factor) from compute_vignette.txt
@@ -595,13 +595,16 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
 
-    // Positions of the sample header as decimal degrees (see parseUvpCoordinate).
-    computeLatitudeAndLongitude(latitude_raw: string | undefined, longitude_raw: string | undefined, notation: UvpCoordinateNotation): { latitude: number, longitude: number } {
-        if (latitude_raw === undefined || longitude_raw === undefined) {
-            throw new Error("Latitude or longitude not found");
-        }  // #TODO what to do if not found????
-
-        return { latitude: parseUvpCoordinate(latitude_raw, notation), longitude: parseUvpCoordinate(longitude_raw, notation) };
+    // Positions of the sample header as decimal degrees (see parseUvpCoordinate). The importable list
+    // refuses a sample without a usable position before the copy; this keeps a NaN out of the
+    // NOT NULL columns if the header changed in between.
+    computeLatitudeAndLongitude(sample_name: string, latitude_raw: string | undefined, longitude_raw: string | undefined, notation: UvpCoordinateNotation): { latitude: number, longitude: number } {
+        const problems = [positionProblem("latitude", latitude_raw, notation), positionProblem("longitude", longitude_raw, notation)].filter(problem => problem !== null);
+        if (problems.length > 0) {
+            const source = notation === "degrees.minutes" ? "the meta header" : "its metadata.ini";
+            throw new Error(`Sample ${sample_name} has no usable position, ${problems.join(" and ")}: correct it in ${source}, then relaunch the import`);
+        }
+        return { latitude: parseUvpCoordinate(String(latitude_raw), notation), longitude: parseUvpCoordinate(String(longitude_raw), notation) };
     }
 
     async computeSampleTypeId(sampleType: string | undefined): Promise<number> {
@@ -1110,9 +1113,9 @@ export class SampleRepositoryImpl implements SampleRepository {
         }
         const header_problems = new Map(ambiguous);
         if (instrument_model.startsWith('UVP5')) {
-            // UVP5 positions are converted from degrees.minutes: one that cannot be read so is refused
+            // The UVP5 import takes the position from the meta header line, already read here
             for (const sample of not_imported_samples) {
-                const position_problems = [degreesMinutesProblem("latitude", sample.latitude), degreesMinutesProblem("longitude", sample.longitude)].filter(problem => problem !== null);
+                const position_problems = [positionProblem("latitude", sample.latitude, "degrees.minutes"), positionProblem("longitude", sample.longitude, "degrees.minutes")].filter(problem => problem !== null);
                 if (position_problems.length === 0) continue;
                 const problem = `${position_problems.join(" and ")}: correct the position in the meta header`;
                 const other_problem = header_problems.get(sample.profileId);
@@ -1157,10 +1160,10 @@ export class SampleRepositoryImpl implements SampleRepository {
             if (config_problems.length > 0) for (const sample_name of samples_names) problems.set(sample_name, config_problems.join(", "));
         } else if (instrument_model.startsWith('UVP6')) {
             // One archive per sample when nothing is known yet, like the vignette counts: several at once.
-            const email_problems = await mapWithConcurrency(inspected_names, VIGNETTE_COUNT_CONCURRENCY,
-                (sample_name) => only_known ? this.knownUvp6OperatorEmailProblem(folderPath, sample_name) : this.uvp6OperatorEmailProblem(folderPath, sample_name));
+            const metadata_ini_problems = await mapWithConcurrency(inspected_names, VIGNETTE_COUNT_CONCURRENCY,
+                (sample_name) => only_known ? this.knownUvp6MetadataIniProblem(folderPath, sample_name) : this.uvp6MetadataIniProblem(folderPath, sample_name));
             inspected_names.forEach((sample_name, index) => {
-                const problem = email_problems[index];
+                const problem = metadata_ini_problems[index];
                 if (problem === undefined) unchecked.push(sample_name);
                 else if (problem !== null) problems.set(sample_name, problem);
             });
@@ -1190,10 +1193,11 @@ export class SampleRepositoryImpl implements SampleRepository {
         return problems;
     }
 
-    // Read again only once the archive changes (size or modification time), like the vignette counts:
-    // the import tab lists every sample each time it opens. An unreadable metadata.ini is remembered
-    // the same way, or a listing that does not wait for the checks would never get this one.
-    private async uvp6OperatorEmailProblem(folderPath: string, sample_name: string): Promise<string | null> {
+    // The operator email and the position the UVP6 import takes from metadata.ini. Read again only once
+    // the archive changes (size or modification time), like the vignette counts: the import tab lists
+    // every sample each time it opens. An unreadable metadata.ini is remembered the same way, or a
+    // listing that does not wait for the checks would never get this one.
+    private async uvp6MetadataIniProblem(folderPath: string, sample_name: string): Promise<string | null> {
         const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
         const zip_path = path.join(folderPath, archive);
         let stat: fs.Stats;
@@ -1202,22 +1206,26 @@ export class SampleRepositoryImpl implements SampleRepository {
         } catch {
             return `${archive} not found`;
         }
-        const cached = this.operator_email_checks.get(zip_path);
+        const cached = this.metadata_ini_checks.get(zip_path);
         if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) return cached.problem;
         let problem: string | null;
         try {
-            const email = (await this.getSampleFromMetadataIni(path.join(folderPath, 'ecodata'), sample_name)).instrument_operator_email;
-            problem = isFilledText(email) ? null : `no Operator_email in the HW_CONF section of metadata.ini (${archive})`;
+            const metadata = await this.getSampleFromMetadataIni(path.join(folderPath, 'ecodata'), sample_name);
+            const problems: string[] = [];
+            if (!isFilledText(metadata.instrument_operator_email)) problems.push(`no Operator_email in the HW_CONF section of metadata.ini (${archive})`);
+            const position_problems = [positionProblem("latitude", metadata.latitude_raw, "decimal degrees"), positionProblem("longitude", metadata.longitude_raw, "decimal degrees")].filter(problem => problem !== null);
+            if (position_problems.length > 0) problems.push(`${position_problems.join(" and ")} in the sample_metadata section of metadata.ini (${archive})`);
+            problem = problems.length > 0 ? problems.join(", ") : null;
         } catch {
             problem = `metadata.ini cannot be read in ${archive}`;
         }
-        if (this.operator_email_checks.size >= MAX_CACHED_OPERATOR_EMAIL_CHECKS) this.operator_email_checks.clear();
-        this.operator_email_checks.set(zip_path, { size: stat.size, mtime_ms: stat.mtimeMs, problem });
+        if (this.metadata_ini_checks.size >= MAX_CACHED_METADATA_INI_CHECKS) this.metadata_ini_checks.clear();
+        this.metadata_ini_checks.set(zip_path, { size: stat.size, mtime_ms: stat.mtimeMs, problem });
         return problem;
     }
 
-    // What uvp6OperatorEmailProblem would answer without reading anything, undefined when it has to read.
-    private async knownUvp6OperatorEmailProblem(folderPath: string, sample_name: string): Promise<string | null | undefined> {
+    // What uvp6MetadataIniProblem would answer without reading anything, undefined when it has to read.
+    private async knownUvp6MetadataIniProblem(folderPath: string, sample_name: string): Promise<string | null | undefined> {
         const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
         const zip_path = path.join(folderPath, archive);
         let stat: fs.Stats;
@@ -1226,7 +1234,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         } catch {
             return `${archive} not found`;
         }
-        const cached = this.operator_email_checks.get(zip_path);
+        const cached = this.metadata_ini_checks.get(zip_path);
         return cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs ? cached.problem : undefined;
     }
 
@@ -1283,7 +1291,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         if (this.inspections_in_background.has(key)) return;
         this.inspections_in_background.add(key);
         (async () => {
-            await mapWithConcurrency(to_check, VIGNETTE_COUNT_CONCURRENCY, (sample_name) => this.uvp6OperatorEmailProblem(folderPath, sample_name));
+            await mapWithConcurrency(to_check, VIGNETTE_COUNT_CONCURRENCY, (sample_name) => this.uvp6MetadataIniProblem(folderPath, sample_name));
             await this.getImportableSamplesImagesCount(folderPath, instrument_model, to_count);
         })()
             .catch((error) => console.log(new Date().toISOString(), "Inspection of the importable samples failed:", error))

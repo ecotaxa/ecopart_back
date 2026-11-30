@@ -160,7 +160,7 @@ describe("reading text from sample archives", () => {
             for (const name of ["in_db", "in_storage", "new"]) {
                 fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
                 await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Images.zip`), { [`ecotaxa_${name}.tsv`]: TSV });
-                await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`), { "metadata.ini": "[sample_metadata]\n[HW_CONF]\nOperator_email=op@example.org\n[ACQ_CONF]\n" });
+                await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`), { "metadata.ini": "[sample_metadata]\nlatitude=43.6798\nlongitude=7.9\n[HW_CONF]\nOperator_email=op@example.org\n[ACQ_CONF]\n" });
             }
             fs.mkdirSync(path.join(tmp, "storage", "1", "in_storage"), { recursive: true });
             getAll.mockResolvedValue({ items: [{ sample_name: "in_db" }], total: 1 });
