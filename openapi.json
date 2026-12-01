@@ -25,6 +25,10 @@
       "description": "User account management"
     },
     {
+      "name": "Organisations",
+      "description": "Organisation referential (names, EDMO ids, merges), managed by admins"
+    },
+    {
       "name": "Projects",
       "description": "Project management"
     },
@@ -2046,6 +2050,99 @@
           "unread_count": {
             "type": "integer",
             "example": 2
+          }
+        }
+      },
+      "Organisation": {
+        "type": "object",
+        "properties": {
+          "organisation_id": {
+            "type": "integer",
+            "example": 12
+          },
+          "organisation_name": {
+            "type": "string",
+            "description": "Unique without case. The users of the organisation hold this name in `organisation`.",
+            "example": "Laboratoire d'Océanographie de Villefranche"
+          },
+          "organisation_edmo_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "EDMO id (https://edmo.seadatanet.org/report/<id>), unique.",
+            "example": 1279
+          },
+          "organisation_creation_utc_date_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user_count": {
+            "type": "integer",
+            "description": "Active (not deleted) users of the organisation.",
+            "example": 8
+          }
+        }
+      },
+      "OrganisationSearchResponse": {
+        "type": "object",
+        "description": "Paginated organisation search results.",
+        "properties": {
+          "search_info": {
+            "$ref": "#/components/schemas/SearchInfo"
+          },
+          "organisations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Organisation"
+            }
+          }
+        }
+      },
+      "OrganisationUpdate": {
+        "type": "object",
+        "description": "At least one of the two fields.",
+        "properties": {
+          "organisation_name": {
+            "type": "string",
+            "description": "New name, the users of the organisation follow.",
+            "example": "Sorbonne Université"
+          },
+          "organisation_edmo_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "EDMO id, null removes it.",
+            "example": 4962
+          }
+        }
+      },
+      "OrganisationMerge": {
+        "type": "object",
+        "required": [
+          "organisation_ids"
+        ],
+        "properties": {
+          "organisation_ids": {
+            "type": "array",
+            "description": "Organisations merged into the one of the path, then deleted.",
+            "items": {
+              "type": "integer"
+            },
+            "example": [
+              41,
+              57
+            ]
+          }
+        }
+      },
+      "EdmoOrganisation": {
+        "type": "object",
+        "properties": {
+          "edmo_id": {
+            "type": "integer",
+            "example": 4962
+          },
+          "name": {
+            "type": "string",
+            "example": "Sorbonne Université"
           }
         }
       },
@@ -6398,6 +6495,481 @@
         }
       }
     },
+    "/organisations/searches": {
+      "post": {
+        "summary": "Search organisations",
+        "description": "Paginated, filtered and sorted list of the organisations, with their number of active users.\nFilter and sort fields: `organisation_id`, `organisation_name`, `organisation_edmo_id`,\n`organisation_creation_utc_date_time`, `user_count`. Admins only.\n",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageParam"
+          },
+          {
+            "$ref": "#/components/parameters/LimitParam"
+          },
+          {
+            "$ref": "#/components/parameters/SortByParam"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FilterSearchOptions"
+                }
+              },
+              "example": [
+                {
+                  "field": "organisation_edmo_id",
+                  "operator": "=",
+                  "value": "null"
+                }
+              ]
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Paginated filtered list of organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationSearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid filter, sort or search parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/edmo": {
+      "get": {
+        "summary": "Search organisations in EDMO",
+        "description": "Organisations of EDMO, the European Directory of Marine Organisations, whose name contains\n`name` (case-insensitive, sorted by name), or the one with the EDMO id typed. Empty when\nEDMO cannot be reached. Admins only.\n",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "At least 3 characters, or an EDMO id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching EDMO organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EdmoOrganisation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or too short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/{organisation_id}": {
+      "patch": {
+        "summary": "Update an organisation",
+        "description": "Renames the organisation (its users follow) and/or sets its EDMO id (null removes it).\nNames (without case) and EDMO ids are unique: merge the duplicates instead. Admins only.\n",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganisationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated organisation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organisation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Name or EDMO id already used by another organisation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an organisation without users",
+        "description": "An organisation that still has active users is merged into another one instead. Admins only.",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Organisation deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organisation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organisation still has users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/{organisation_id}/merge": {
+      "post": {
+        "summary": "Merge organisations into this one",
+        "description": "The users of the organisations in `organisation_ids` move to the organisation of the path,\nwhich keeps its name and takes their EDMO id when it has none; they are deleted.\nOrganisations with different EDMO ids cannot be merged. Admins only.\n",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganisationMerge"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The organisation they were merged into.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organisation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An organisation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Organisations with different EDMO ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body, or the organisation merged into itself.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/ships": {
       "get": {
         "summary": "List all ships",
@@ -9925,7 +10497,7 @@
     "/users/organisations": {
       "get": {
         "summary": "List all organisations",
-        "description": "Returns a list of all distinct organisation names from registered users.",
+        "description": "Names of the organisation referential, sorted, for choosing one's organisation. A name typed\nthat is not in the list (without case and extra spaces) creates an organisation.\n",
         "tags": [
           "Users"
         ],

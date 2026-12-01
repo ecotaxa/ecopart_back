@@ -1,0 +1,67 @@
+components:
+  schemas:
+    Organisation:
+      type: object
+      properties:
+        organisation_id:
+          type: integer
+          example: 12
+        organisation_name:
+          type: string
+          description: Unique without case. The users of the organisation hold this name in `organisation`.
+          example: Laboratoire d'Océanographie de Villefranche
+        organisation_edmo_id:
+          type: integer
+          nullable: true
+          description: EDMO id (https://edmo.seadatanet.org/report/<id>), unique.
+          example: 1279
+        organisation_creation_utc_date_time:
+          type: string
+          format: date-time
+        user_count:
+          type: integer
+          description: Active (not deleted) users of the organisation.
+          example: 8
+    OrganisationSearchResponse:
+      type: object
+      description: Paginated organisation search results.
+      properties:
+        search_info:
+          $ref: "#/components/schemas/SearchInfo"
+        organisations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Organisation"
+    OrganisationUpdate:
+      type: object
+      description: At least one of the two fields.
+      properties:
+        organisation_name:
+          type: string
+          description: New name, the users of the organisation follow.
+          example: Sorbonne Université
+        organisation_edmo_id:
+          type: integer
+          nullable: true
+          description: EDMO id, null removes it.
+          example: 4962
+    OrganisationMerge:
+      type: object
+      required:
+        - organisation_ids
+      properties:
+        organisation_ids:
+          type: array
+          description: Organisations merged into the one of the path, then deleted.
+          items:
+            type: integer
+          example: [41, 57]
+    EdmoOrganisation:
+      type: object
+      properties:
+        edmo_id:
+          type: integer
+          example: 4962
+        name:
+          type: string
+          example: Sorbonne Université

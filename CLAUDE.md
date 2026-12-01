@@ -246,6 +246,11 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   account** (owned by the seeded EcoPart user). Tokens are encrypted at rest. `PATCH
   /api/projects` only touches the fields sent, but sending `managers` drops the contact flag unless
   `contact` is sent too.
+- **Organisations**: a referential (`organisation`, name unique without case, EDMO id), ported from
+  EcoTaxa's. Users keep the name in `user.organisation`; `SQLiteUserDataSource` resolves every name
+  written for an active user (`resolveOrganisationName`: same name without case and extra spaces, else
+  a new organisation). Admins rename, set the EDMO id and merge duplicates (`/organisations`); migration
+  `047_create_organisation` built the table and applied EcoTaxa's EDMO matches by name.
 - **Tasks**, **notifications** (the owner is notified when a task ends), **broadcast message**
   (admin banner), **admin stats**: see the Task pattern below.
 
@@ -283,7 +288,8 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   (`text-lines.ts`, `zstd-stream.ts`), never read whole (a TSV over 512 MiB crashed preprod once).
 - **Logging**: `console.log(new Date().toISOString(), ...)`, no logger library. Task-level
   events go to the task log, not the console.
-- **External HTTP**: `node-fetch` v3 (ESM) through `fetchWithAgent`; EcoTaxa only, nowhere else.
+- **External HTTP**: `node-fetch` v3 (ESM). EcoTaxa through `fetchWithAgent` only, nowhere else; EDMO
+  (organisation directory, public SPARQL endpoint, no credentials) through `infra/edmo/edmo.ts` only.
 - Comments explain a why or a non-obvious constraint, never restate the code. Prefer minimal,
   targeted changes.
 
