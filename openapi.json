@@ -6595,7 +6595,7 @@
     "/organisations/edmo": {
       "get": {
         "summary": "Search organisations in EDMO",
-        "description": "Organisations of EDMO, the European Directory of Marine Organisations, whose name contains\n`name` (case-insensitive, sorted by name), or the one with the EDMO id typed. Empty when\nEDMO cannot be reached. Admins only.\n",
+        "description": "Organisations of EDMO, the European Directory of Marine Organisations, whose name contains\n`name` (case-insensitive, sorted by name), or the one with the EDMO id typed. At most 200,\ntaken in no particular order by EDMO: a longer name narrows them. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -6663,6 +6663,16 @@
           },
           "500": {
             "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "EDMO cannot be reached (down, too slow or answering an error).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10497,7 +10507,7 @@
     "/users/organisations": {
       "get": {
         "summary": "List all organisations",
-        "description": "Names of the organisation referential, sorted, for choosing one's organisation. A name typed\nthat is not in the list (without case and extra spaces) creates an organisation.\n",
+        "description": "Names of the organisation referential that have an active user or an EDMO id, sorted, for\nchoosing one's organisation. A name typed that is not in the referential (without case and\nextra spaces) creates an organisation.\n",
         "tags": [
           "Users"
         ],

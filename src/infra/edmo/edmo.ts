@@ -13,6 +13,7 @@ const TIMEOUT_MS = 5000;
 // EDMO returns its matches in no particular order, enough of them so that the wanted one is among them
 const MAX_SEARCH_RESULTS = 200;
 export const EDMO_MIN_SEARCH_LENGTH = 3;
+export const EDMO_UNREACHABLE_MESSAGE = "EDMO cannot be reached";
 
 const PREFIXES = `PREFIX org: <http://www.w3.org/ns/org#>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -62,7 +63,9 @@ export class EdmoAdapter implements EdmoWrapper {
         return organisationsFromBindings(await this.query(sparql))[0] ?? null;
     }
 
+    // A failure throws, so that the admin is told EDMO is down rather than that nothing matches
     private async query(sparql: string): Promise<any[]> {
+        let body: any;
         try {
             const response = await fetch(`${SPARQL_URL}?${new URLSearchParams({ query: sparql })}`, {
                 headers: { Accept: "application/sparql-results+json", "User-Agent": USER_AGENT },
@@ -70,14 +73,16 @@ export class EdmoAdapter implements EdmoWrapper {
             });
             if (!response.ok) {
                 console.log(new Date().toISOString(), `EDMO query failed with status ${response.status}`);
-                return [];
+                throw new Error(EDMO_UNREACHABLE_MESSAGE);
             }
             if (response.status === 204) return [];
-            const body = await response.json() as any;
-            return body?.results?.bindings ?? [];
+            body = await response.json();
         } catch (error) {
-            console.log(new Date().toISOString(), `EDMO query failed: ${(error as Error).message}`);
-            return [];
+            if ((error as Error).message !== EDMO_UNREACHABLE_MESSAGE) {
+                console.log(new Date().toISOString(), `EDMO query failed: ${(error as Error).message}`);
+            }
+            throw new Error(EDMO_UNREACHABLE_MESSAGE);
         }
+        return body?.results?.bindings ?? [];
     }
 }

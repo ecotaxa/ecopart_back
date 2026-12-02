@@ -37,9 +37,9 @@ export class OrganisationRepositoryImpl implements OrganisationRepository {
         return await this.organisationDataSource.updateOne(organisation);
     }
 
-    async mergeOrganisations(target_id: number, merged_ids: number[]): Promise<void> {
+    async mergeOrganisations(target_id: number, merged_ids: number[], target_edmo_id?: number): Promise<void> {
         if (merged_ids.length === 0) return;
-        await this.organisationDataSource.merge(target_id, merged_ids);
+        await this.organisationDataSource.merge(target_id, merged_ids, target_edmo_id);
     }
 
     async deleteOrganisation(organisation_id: number): Promise<number> {

@@ -143,6 +143,14 @@ describe("OrganisationRouter", () => {
             expect((await request(server).get("/organisations/edmo").query({ name: "17" })).status).toBe(200);
         });
 
+        test("EDMO down gets 502, not an empty list : ko", async () => {
+            jest.spyOn(edmoUseCase, "execute").mockRejectedValue(new Error("EDMO cannot be reached"));
+
+            const response = await request(server).get("/organisations/edmo").query({ name: "sorbonne" });
+            expect(response.status).toBe(502);
+            expect(response.body).toEqual({ errors: ["EDMO cannot be reached"] });
+        });
+
         test("a missing or too short name gets 422 : ko", async () => {
             const spy = jest.spyOn(edmoUseCase, "execute");
             expect((await request(server).get("/organisations/edmo")).status).toBe(422);

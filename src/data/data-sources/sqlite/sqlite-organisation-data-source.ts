@@ -4,6 +4,7 @@ import { OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdate
 import { FilterSearchOptions, PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { normaliseOrganisationName } from "../../../domain/utils/organisation-name";
 import { sqlIdentifier } from "./sql-identifier";
+import { queueTransaction } from "./sqlite-transaction-queue";
 
 // The organisations with their number of active users, so that it can be filtered and sorted on
 const ORGANISATION_WITH_USERS = `SELECT o.*,
@@ -105,11 +106,8 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
         return row ? this.toModel(row) : null;
     }
 
-    // The shared connection cannot nest transactions: they are chained, one at a time (see the sample data source)
-    private transaction_queue: Promise<unknown> = Promise.resolve()
-
     private inTransaction<T>(work: () => Promise<T>): Promise<T> {
-        const result = this.transaction_queue.then(async () => {
+        return queueTransaction(this.db, async () => {
             await run(this.db, "BEGIN TRANSACTION");
             try {
                 const value = await work();
@@ -120,8 +118,6 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
                 throw error;
             }
         });
-        this.transaction_queue = result.catch(() => undefined);
-        return result;
     }
 
     async updateOne(organisation: OrganisationUpdateModel): Promise<number> {
@@ -143,7 +139,7 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
         });
     }
 
-    async merge(target_id: number, merged_ids: number[]): Promise<void> {
+    async merge(target_id: number, merged_ids: number[], target_edmo_id?: number): Promise<void> {
         await this.inTransaction(async () => {
             const placeholders = merged_ids.map(() => "?").join(",");
             await run(this.db, `UPDATE user SET organisation = (SELECT organisation_name FROM organisation WHERE organisation_id = ?)
@@ -151,6 +147,10 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
                    AND organisation IN (SELECT organisation_name FROM organisation WHERE organisation_id IN (${placeholders}));`,
                 [target_id, ...merged_ids]);
             await run(this.db, `DELETE FROM organisation WHERE organisation_id IN (${placeholders});`, merged_ids);
+            // After the delete: the EDMO id is unique and may still be held by a merged organisation before
+            if (target_edmo_id !== undefined) {
+                await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`, [target_edmo_id, target_id]);
+            }
         });
     }
 

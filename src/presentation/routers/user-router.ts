@@ -45,8 +45,9 @@ export default function UsersRouter(
      *   get:
      *     summary: List all organisations
      *     description: |
-     *       Names of the organisation referential, sorted, for choosing one's organisation. A name typed
-     *       that is not in the list (without case and extra spaces) creates an organisation.
+     *       Names of the organisation referential that have an active user or an EDMO id, sorted, for
+     *       choosing one's organisation. A name typed that is not in the referential (without case and
+     *       extra spaces) creates an organisation.
      *     tags: [Users]
      *     responses:
      *       200:

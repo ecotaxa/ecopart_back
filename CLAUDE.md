@@ -250,7 +250,9 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   EcoTaxa's. Users keep the name in `user.organisation`; `SQLiteUserDataSource` resolves every name
   written for an active user (`resolveOrganisationName`: same name without case and extra spaces, else
   a new organisation). Admins rename, set the EDMO id and merge duplicates (`/organisations`); migration
-  `047_create_organisation` built the table and applied EcoTaxa's EDMO matches by name.
+  `047_create_organisation` built the table and applied EcoTaxa's EDMO matches by name. The public list
+  (`GET /users/organisations`, sign-up form) only offers the organisations with an active user or an
+  EDMO id; the others stay in the admin tab until merged or deleted.
 - **Tasks**, **notifications** (the owner is notified when a task ends), **broadcast message**
   (admin banner), **admin stats**: see the Task pattern below.
 

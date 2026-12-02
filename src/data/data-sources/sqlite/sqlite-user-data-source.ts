@@ -314,8 +314,12 @@ export class SQLiteUserDataSource implements UserDataSource {
     }
 
     async getDistinctOrganisations(): Promise<string[]> {
-        // The referential, which also holds the organisations an admin curated before any user joined them
-        const sql = `SELECT organisation_name AS organisation FROM organisation ORDER BY organisation_name ASC;`;
+        // The organisations of the referential with an active user or an EDMO id. Without that filter, a
+        // name typed once (typo, abandoned sign-up) would stay offered to everyone until an admin deletes it.
+        const sql = `SELECT o.organisation_name AS organisation FROM organisation o
+             WHERE o.organisation_edmo_id IS NOT NULL
+                OR EXISTS (SELECT 1 FROM user u WHERE u.organisation = o.organisation_name AND u.deleted IS NULL)
+             ORDER BY o.organisation_name ASC;`;
         return await new Promise((resolve, reject) => {
             this.db.all(sql, [], (err, rows) => {
                 if (err) {

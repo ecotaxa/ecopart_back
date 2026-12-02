@@ -6,6 +6,7 @@ import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/se
 import { EcoTaxaHistogramState, EcoTaxaImportedSample, ExploreSampleQuery, ExploreSampleRow, StoredEcoTaxaHistogram, StoredEcoTaxaStats } from "../../../domain/entities/explore";
 import { ProjectStatsSampleRow } from "../../../domain/entities/project-stats";
 import { sqlIdentifier } from "./sql-identifier"
+import { queueTransaction } from "./sqlite-transaction-queue"
 //import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 
 // Shared row → PublicSampleModel mapper. Used by getOne() and getAll().
@@ -245,15 +246,8 @@ export class SQLiteSampleDataSource implements SampleDataSource {
         })
     }
 
-    // The connection is shared by the whole app and SQLite cannot nest transactions: a second
-    // createMany issuing BEGIN while one is open fails with "cannot start a transaction within a
-    // transaction". Transactions are therefore chained, one at a time.
-    private transaction_queue: Promise<unknown> = Promise.resolve()
-
     async createMany(samples: SampleRequestCreationModel[]): Promise<number[]> {
-        const result = this.transaction_queue.then(() => this.createManyInTransaction(samples));
-        this.transaction_queue = result.catch(() => undefined);
-        return result;
+        return queueTransaction(this.db, () => this.createManyInTransaction(samples));
     }
 
     private async createManyInTransaction(samples: SampleRequestCreationModel[]): Promise<number[]> {

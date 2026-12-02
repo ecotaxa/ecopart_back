@@ -123,17 +123,26 @@ describe("UpdateOrganisation", () => {
 });
 
 describe("MergeOrganisations", () => {
-    test("merges into the target, which takes the EDMO id of a merged one : ok", async () => {
+    test("merges into the target, which takes the EDMO id of a merged one in the merge : ok", async () => {
         asAdmin();
         withOrganisations(organisation_lov, organisation_sorbonne);
         const mergeSpy = jest.spyOn(organisationRepository, "mergeOrganisations").mockResolvedValue();
-        const updateSpy = jest.spyOn(organisationRepository, "updateOrganisation").mockResolvedValue(1);
+        const updateSpy = jest.spyOn(organisationRepository, "updateOrganisation");
 
         await new MergeOrganisations(userRepository, organisationRepository).execute(admin, 1, [2, 2]);
 
-        expect(mergeSpy).toBeCalledWith(1, [2]);
-        expect(updateSpy).toBeCalledWith({ organisation_id: 1, organisation_edmo_id: 4962 });
-        expect(mergeSpy.mock.invocationCallOrder[0]).toBeLessThan(updateSpy.mock.invocationCallOrder[0]);
+        expect(mergeSpy).toBeCalledWith(1, [2], 4962);
+        expect(updateSpy).toBeCalledTimes(0);
+    });
+
+    test("a target with an EDMO id keeps it : ok", async () => {
+        asAdmin();
+        withOrganisations(organisation_sorbonne, { ...organisation_lov, organisation_id: 3 });
+        const mergeSpy = jest.spyOn(organisationRepository, "mergeOrganisations").mockResolvedValue();
+
+        await new MergeOrganisations(userRepository, organisationRepository).execute(admin, 2, [3]);
+
+        expect(mergeSpy).toBeCalledWith(2, [3], undefined);
     });
 
     test("different EDMO ids, an unknown or the target itself are refused : ko", async () => {

@@ -92,6 +92,60 @@ describe("SQLiteOrganisationDataSource", () => {
         expect((await organisations.getOne({ organisation_id: akvaplan!.organisation_id }))!.user_count).toBe(2)
     })
 
+    test("the public list only offers the organisations with an active user or an EDMO id : ok", async () => {
+        const user_id = await users.create(newUser("a@a.fr", "LOV"))
+        await users.create(newUser("b@a.fr", "IMEV"))
+        await users.create(newUser("c@a.fr", "Sorbonne Université"))
+        const sorbonne = await organisations.getOne({ organisation_name: "Sorbonne Université" })
+        await organisations.updateOne({ organisation_id: sorbonne!.organisation_id, organisation_edmo_id: 4962 })
+
+        // LOV loses its only user (typo fixed), Sorbonne Université loses its user but has an EDMO id
+        await users.updateOne({ user_id, organisation: "IMEV" })
+        await users.updateOne({ user_id: user_id + 2, organisation: "anonymized", deleted: "2026-01-01T00:00:00.000Z" })
+
+        expect(await names()).toEqual(["IMEV", "LOV", "Sorbonne Université"])
+        expect(await users.getDistinctOrganisations()).toEqual(["IMEV", "Sorbonne Université"])
+    })
+
+    test("a merge gives the target the EDMO id in the same transaction, a failure undoes it all : ok", async () => {
+        await users.create(newUser("a@a.fr", "Akvaplan-niva"))
+        await users.create(newUser("b@a.fr", "Akvaplan Niva AS"))
+        await users.create(newUser("c@a.fr", "IMEV"))
+        const akvaplan = await organisations.getOne({ organisation_name: "Akvaplan-niva" })
+        const akvaplan_as = await organisations.getOne({ organisation_name: "Akvaplan Niva AS" })
+        const imev = await organisations.getOne({ organisation_name: "IMEV" })
+        await organisations.updateOne({ organisation_id: akvaplan_as!.organisation_id, organisation_edmo_id: 2010 })
+        await organisations.updateOne({ organisation_id: imev!.organisation_id, organisation_edmo_id: 1279 })
+
+        // The EDMO id given is IMEV's: the UNIQUE failure rolls the whole merge back
+        await expect(organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], 1279)).rejects.toThrow(/UNIQUE/)
+        expect(await userOrganisations()).toEqual(["Akvaplan-niva", "Akvaplan Niva AS", "IMEV"])
+        expect(await names()).toEqual(["Akvaplan Niva AS", "Akvaplan-niva", "IMEV"])
+
+        await organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], 2010)
+        expect(await userOrganisations()).toEqual(["Akvaplan-niva", "Akvaplan-niva", "IMEV"])
+        expect((await organisations.getOne({ organisation_id: akvaplan!.organisation_id }))!.organisation_edmo_id).toBe(2010)
+    })
+
+    test("transactions of different data sources on the same connection wait for each other : ok", async () => {
+        await users.create(newUser("a@a.fr", "LOV"))
+        await users.create(newUser("b@a.fr", "IMEV"))
+        await users.create(newUser("c@a.fr", "Sorbonne Université"))
+        const lov = await organisations.getOne({ organisation_name: "LOV" })
+        const imev = await organisations.getOne({ organisation_name: "IMEV" })
+        const sorbonne = await organisations.getOne({ organisation_name: "Sorbonne Université" })
+        // A second instance has the same connection but not the same object: it used to keep its own queue
+        const other = new SQLiteOrganisationDataSource(db)
+
+        await Promise.all([
+            organisations.updateOne({ organisation_id: lov!.organisation_id, organisation_name: "LOV Villefranche", organisation_edmo_id: 1279 }),
+            other.merge(imev!.organisation_id, [sorbonne!.organisation_id]),
+        ])
+
+        expect(await userOrganisations()).toEqual(["LOV Villefranche", "IMEV", "IMEV"])
+        expect(await names()).toEqual(["IMEV", "LOV Villefranche"])
+    })
+
     test("a failed update rolls back, the next one works : ok", async () => {
         await users.create(newUser("a@a.fr", "LOV"))
         await users.create(newUser("b@a.fr", "IMEV"))

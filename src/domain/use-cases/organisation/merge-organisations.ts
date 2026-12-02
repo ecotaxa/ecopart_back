@@ -38,11 +38,9 @@ export class MergeOrganisations implements MergeOrganisationsUseCase {
         const edmo_ids = [...new Set([target, ...merged].map(organisation => organisation.organisation_edmo_id).filter((id): id is number => id !== null))];
         if (edmo_ids.length > 1) throw new Error("Cannot merge organisations with different EDMO ids");
 
-        await this.organisationRepository.mergeOrganisations(target_id, ids);
-        // Once the merged organisations are deleted, their EDMO id is free for the target
-        if (target.organisation_edmo_id === null && edmo_ids.length === 1) {
-            await this.organisationRepository.updateOrganisation({ organisation_id: target_id, organisation_edmo_id: edmo_ids[0] });
-        }
+        // A target without EDMO id takes the one of the merged organisations, in the merge transaction
+        const target_edmo_id = target.organisation_edmo_id === null && edmo_ids.length === 1 ? edmo_ids[0] : undefined;
+        await this.organisationRepository.mergeOrganisations(target_id, ids, target_edmo_id);
 
         const updated = await this.organisationRepository.getOrganisation({ organisation_id: target_id });
         if (!updated) throw new Error("Cannot find updated organisation");

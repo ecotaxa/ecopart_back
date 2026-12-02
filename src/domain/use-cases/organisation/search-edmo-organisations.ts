@@ -6,7 +6,7 @@ import { EdmoWrapper } from "../../../infra/edmo/edmo-wrapper";
 import { ensureOrganisationAdmin } from "./ensure-organisation-admin";
 
 // EDMO organisations whose name contains the searched text, or with the EDMO id typed, to give an
-// organisation its official name and id. Empty when EDMO cannot be reached.
+// organisation its official name and id. Throws "EDMO cannot be reached" when EDMO is down.
 export class SearchEdmoOrganisations implements SearchEdmoOrganisationsUseCase {
     userRepository: UserRepository
     edmo: EdmoWrapper

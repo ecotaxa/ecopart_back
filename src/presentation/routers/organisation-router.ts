@@ -25,6 +25,7 @@ function statusOf(err: any): number {
     if (err.message.includes("Unauthorized or unexisting parameters")) return 422
     if (err.message.includes("Invalid sorting statement")) return 422
     if (err.message.includes("Invalid filter statement ")) return 422
+    if (err.message === "EDMO cannot be reached") return 502
     return 500
 }
 
@@ -111,8 +112,8 @@ export default function OrganisationRouter(
      *     summary: Search organisations in EDMO
      *     description: |
      *       Organisations of EDMO, the European Directory of Marine Organisations, whose name contains
-     *       `name` (case-insensitive, sorted by name), or the one with the EDMO id typed. Empty when
-     *       EDMO cannot be reached. Admins only.
+     *       `name` (case-insensitive, sorted by name), or the one with the EDMO id typed. At most 200,
+     *       taken in no particular order by EDMO: a longer name narrows them. Admins only.
      *     tags: [Organisations]
      *     security:
      *       - cookieAccessToken: []
@@ -141,6 +142,9 @@ export default function OrganisationRouter(
      *         content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
      *       500:
      *         description: Internal server error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       502:
+     *         description: EDMO cannot be reached (down, too slow or answering an error).
      *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
      */
     router.get('/edmo', middlewareAuth.auth, middlewareOrganisationValidation.rulesSearchEdmoOrganisations, async (req: Request, res: Response) => {
