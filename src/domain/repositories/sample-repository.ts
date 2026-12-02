@@ -39,6 +39,7 @@ import yauzl from 'yauzl';
 import archiver from 'archiver';
 import * as tar from 'tar';
 import { createZstdDecompressStream } from '../utils/zstd-stream';
+import { mapWithConcurrency } from '../utils/concurrency';
 
 // Sentinels the UVP6 firmware writes in place of the particle data of a particules.csv line
 // (legacy `GenerateRawHistogramUVPAPP`, uvp_sample_import.py).
@@ -62,6 +63,10 @@ function parseIntAt(text: string, start: number, end: number): number {
 
 // Bounds the vignette count cache (a few hundred bytes per sample).
 const MAX_CACHED_VIGNETTE_COUNTS = 10_000;
+// Archives read at once to count the vignettes of the import listing. Zip entries are inflated in
+// the libuv thread pool (4 threads by default): measured on 128 UVP6 samples (0.96 GB), 96 s one by
+// one, 41 s four at a time, 38 s eight at a time. More would only queue behind the pool and the disk.
+const VIGNETTE_COUNT_CONCURRENCY = 4;
 // Bounds the UVP6 operator email cache, same order of size.
 const MAX_CACHED_OPERATOR_EMAIL_CHECKS = 10_000;
 // Sample ids per lookup query in getSamplesByIds (twice this many SQL variables).
@@ -1213,14 +1218,11 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
     private async getImportableSamplesImagesCount(folderPath: string, instrument_model: string, samples: HeaderSampleModel[]): Promise<Map<string, number>> {
-        const sample_images_counts = new Map<string, number>();
-
-        for (const sample of samples) {
-            const images_count = await this.getImportableSampleImagesCount(folderPath, instrument_model, sample.profileId);
-            sample_images_counts.set(sample.profileId, images_count);
-        }
-
-        return sample_images_counts;
+        // On a first listing nothing is cached yet and each count reads an archive: reading several at
+        // once keeps a large project under the gateway timeout of the server.
+        const counts = await mapWithConcurrency(samples, VIGNETTE_COUNT_CONCURRENCY,
+            (sample) => this.getImportableSampleImagesCount(folderPath, instrument_model, sample.profileId));
+        return new Map(samples.map((sample, index) => [sample.profileId, counts[index]]));
     }
 
     // The TSV is looked for in these sources, in this order; the first one it can be read from counts.
