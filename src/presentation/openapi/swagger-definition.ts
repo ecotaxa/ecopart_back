@@ -21,6 +21,7 @@ const swaggerDefinition: swaggerJsdoc.SwaggerDefinition = {
     tags: [
         { name: 'Auth', description: 'Authentication and password management' },
         { name: 'Users', description: 'User account management' },
+        { name: 'Organisations', description: 'Organisation referential (names, EDMO ids, merges), managed by admins' },
         { name: 'Projects', description: 'Project management' },
         { name: 'Samples', description: 'Sample data within projects' },
         { name: 'CTD Samples', description: 'CTD sample management within projects' },

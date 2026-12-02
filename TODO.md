@@ -21,6 +21,12 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 - The generic account is manager of every linked EcoTaxa project: a compromised EcoPart server would have that right everywhere. EcoTaxa has no read-only service role for this case.
 - Legacy samples are matched to EcoTaxa samples by name (`orig_id`, migration of EcoTaxa projects and id resolution): a name that differs between the two applications breaks the link.
 
+## Organisations
+
+- Migration `047_create_organisation` kept `user_organisation_bak` (each active user's organisation before) and `organisation_edmo_log` (what the EDMO normalisation did): drop them in a later migration once the result is validated on production.
+- The organisations typed after the migration are not matched with EDMO: an admin does it in the admin Organisations tab (EDMO search, merge). EcoTaxa also looks a new organisation up in EDMO when it is created (exact name) and suggests EDMO names in its registration form; not done here, to decide.
+- No ROR ids (EcoTaxa migration `af45d71653e4_organizations_ror` matches them by EcoTaxa organisation id, unusable here).
+
 ## Explore
 
 - EcoTaxa concentrations (`/explore/graphs/ecotaxa`): the descent filter and the first and last image of the particle settings are not applied to the objects yet, every object with a depth is counted while the water volume only counts the images kept (as legacy EcoPart did). The front card says so. Found on 19 Nov 2026, to decide before coding:

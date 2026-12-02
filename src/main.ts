@@ -26,6 +26,16 @@ import FileSystemRouter from './presentation/routers/file_system-router'
 import ExportRouter from './presentation/routers/export-router'
 import AdminRouter from './presentation/routers/admin-router'
 import BroadcastMessageRouter from './presentation/routers/broadcast_message-router'
+import OrganisationRouter from './presentation/routers/organisation-router'
+import { MiddlewareOrganisationValidation } from './presentation/middleware/organisation-validation'
+import { SQLiteOrganisationDataSource } from './data/data-sources/sqlite/sqlite-organisation-data-source'
+import { OrganisationRepositoryImpl } from './domain/repositories/organisation-repository'
+import { SearchOrganisations } from './domain/use-cases/organisation/search-organisations'
+import { UpdateOrganisation } from './domain/use-cases/organisation/update-organisation'
+import { MergeOrganisations } from './domain/use-cases/organisation/merge-organisations'
+import { DeleteOrganisation } from './domain/use-cases/organisation/delete-organisation'
+import { SearchEdmoOrganisations } from './domain/use-cases/organisation/search-edmo-organisations'
+import { EdmoAdapter } from './infra/edmo/edmo'
 import NotificationRouter from './presentation/routers/notification-router'
 import VersionRouter from './presentation/routers/version-router'
 import { setServedApiVersion } from './presentation/openapi/swagger-definition'
@@ -289,6 +299,7 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     const stats_dataSource = new SQLiteStatsDataSource(db)
     const broadcast_message_dataSource = new SQLiteBroadcastMessageDataSource(db)
     const notification_dataSource = new SQLiteNotificationDataSource(db)
+    const organisation_dataSource = new SQLiteOrganisationDataSource(db)
 
     const transporter = await mailerAdapter.createTransport({
         host: config.MAIL_HOST,
@@ -364,6 +375,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     const explore_ecotaxa = new ExploreEcoTaxaService(ecotaxa_account_repo, sample_repo, project_repo)
     const land_mask = new NaturalEarthLandMask()
     const broadcast_message_repo = new BroadcastMessageRepositoryImpl(broadcast_message_dataSource)
+    const organisation_repo = new OrganisationRepositoryImpl(organisation_dataSource)
+    const edmoAdapter = new EdmoAdapter()
 
     const userMiddleWare =
         UserRouter(
@@ -486,6 +499,15 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new GetBroadcastMessage(user_repo, broadcast_message_repo),
         new SetBroadcastMessage(user_repo, broadcast_message_repo),
         new DeleteBroadcastMessage(user_repo, broadcast_message_repo)
+    ))
+    server.use("/organisations", OrganisationRouter(
+        new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
+        new MiddlewareOrganisationValidation(),
+        new SearchOrganisations(user_repo, organisation_repo, search_repo),
+        new UpdateOrganisation(user_repo, organisation_repo),
+        new MergeOrganisations(user_repo, organisation_repo),
+        new DeleteOrganisation(user_repo, organisation_repo),
+        new SearchEdmoOrganisations(user_repo, edmoAdapter)
     ))
     server.use("/notifications", NotificationRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
