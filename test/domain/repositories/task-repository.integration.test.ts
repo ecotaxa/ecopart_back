@@ -57,10 +57,10 @@ describe('task repository (integration)', () => {
         taskDs = new SQLiteTaskDataSource(db)
         taskRepo = new TaskRepositoryImpl(taskDs, new FsAdapter(), path.relative(PROJECT_ROOT, tmp_dir))
 
-        owner_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('Jane','Doe','jane@doe.com','x',1,0,'org','FR','research')`)
-        other_user_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('John','Roe','john@roe.com','x',1,0,'org','FR','research')`)
+        owner_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('Jane','Doe','jane@doe.com','x',1,0,'FR','research')`)
+        other_user_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('John','Roe','john@roe.com','x',1,0,'FR','research')`)
         const projectDs = new SQLiteProjectDataSource(db)
         const insertProject = (project_title: string) => projectDs.create({
             root_folder_path: '/r', project_title, project_acronym: 'AC',

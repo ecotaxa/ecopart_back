@@ -51,10 +51,10 @@ describe('notifications (integration)', () => {
         notificationRepo = new NotificationRepositoryImpl(new SQLiteNotificationDataSource(db), projectDs)
         taskRepo = new TaskRepositoryImpl(new SQLiteTaskDataSource(db), new FsAdapter(), path.relative(PROJECT_ROOT, tmp_dir), notificationRepo)
 
-        owner_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('Jane','Doe','jane@doe.com','x',1,0,'org','FR','research')`)
-        other_user_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('John','Roe','john@roe.com','x',1,0,'org','FR','research')`)
+        owner_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('Jane','Doe','jane@doe.com','x',1,0,'FR','research')`)
+        other_user_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('John','Roe','john@roe.com','x',1,0,'FR','research')`)
         project_id = await projectDs.create({
             root_folder_path: '/r', project_title: 'Alpha', project_acronym: 'AC',
             project_description: 'd', cruise: 'cr', ship: 'sh',

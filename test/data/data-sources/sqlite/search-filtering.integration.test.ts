@@ -63,8 +63,8 @@ describe('search filtering (integration)', () => {
         searchTask = new SearchTask(userRepo, taskRepo, searchRepo, projectRepo, privilegeRepo)
 
         // Owner of every seeded task.
-        const ownerId = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('Jane','Doe','jane@doe.com','x',1,1,'org','FR','research')`)
+        const ownerId = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('Jane','Doe','jane@doe.com','x',1,1,'FR','research')`)
 
         for (const t of ['Alpha survey', 'Beta cruise', 'Alpha deep', 'Gamma']) {
             await projectDs.create({

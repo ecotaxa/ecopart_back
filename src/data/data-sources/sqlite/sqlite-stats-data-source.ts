@@ -51,7 +51,7 @@ export class SQLiteStatsDataSource implements StatsDataSource {
                 SUM(CASE WHEN deleted IS NULL AND valid_email = 1 THEN 1 ELSE 0 END) AS validated_email,
                 SUM(CASE WHEN deleted IS NULL AND valid_email = 0 THEN 1 ELSE 0 END) AS pending_validation,
                 SUM(CASE WHEN deleted IS NOT NULL THEN 1 ELSE 0 END) AS deleted,
-                COUNT(DISTINCT CASE WHEN deleted IS NULL THEN organisation END) AS distinct_organisations
+                COUNT(DISTINCT CASE WHEN deleted IS NULL THEN organisation_id END) AS distinct_organisations
              FROM user;`, []);
 
         const projectsRow = await this.queryOne(
@@ -89,9 +89,10 @@ export class SQLiteStatsDataSource implements StatsDataSource {
              GROUP BY label ORDER BY cnt DESC;`, []);
 
         const topOrgs = await this.queryAll(
-            `SELECT organisation, COUNT(*) AS cnt
-             FROM user WHERE deleted IS NULL
-             GROUP BY organisation ORDER BY cnt DESC, organisation ASC LIMIT 10;`, []);
+            `SELECT coalesce(o.organisation_name, '') AS organisation, COUNT(*) AS cnt
+             FROM user u LEFT JOIN organisation o ON o.organisation_id = u.organisation_id
+             WHERE u.deleted IS NULL
+             GROUP BY u.organisation_id ORDER BY cnt DESC, organisation ASC LIMIT 10;`, []);
 
         return {
             users: {

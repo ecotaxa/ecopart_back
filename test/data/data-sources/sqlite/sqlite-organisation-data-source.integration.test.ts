@@ -18,7 +18,9 @@ const newUser = (email: string, organisation: string): UserRequestCreationModel 
 const all = <T = any>(sql: string): Promise<T[]> =>
     new Promise((resolve, reject) => db.all(sql, [], (err, rows) => err ? reject(err) : resolve(rows as T[])))
 
-const userOrganisations = async () => (await all<{ organisation: string }>("SELECT organisation FROM user ORDER BY user_id;")).map(row => row.organisation)
+// The organisation of each user as the API gives it (the name, read through user.organisation_id)
+const userOrganisations = async () => (await users.getAll({ filter: [], sort_by: [{ sort_by: "user_id", order_by: "ASC" }], page: 1, limit: 50 })).items.map(user => user.organisation)
+const userOrganisationIds = async () => (await all<{ organisation_id: number | null }>("SELECT organisation_id FROM user ORDER BY user_id;")).map(row => row.organisation_id)
 const names = async () => (await all<{ organisation_name: string }>("SELECT organisation_name FROM organisation ORDER BY organisation_name;")).map(row => row.organisation_name)
 const search = (filter: any[] = []) => organisations.getAll({ filter, sort_by: [{ sort_by: "organisation_name", order_by: "asc" }], page: 1, limit: 50 })
 
@@ -28,6 +30,8 @@ beforeEach(async () => {
     // Without the admin seeded by migration 000 and its organisation
     await all("DELETE FROM user;")
     await all("DELETE FROM organisation;")
+    // As main.ts: user.organisation_id must point to an existing organisation
+    await all("PRAGMA foreign_keys = ON;")
     users = new SQLiteUserDataSource(db)
     organisations = new SQLiteOrganisationDataSource(db)
 })
@@ -47,16 +51,35 @@ describe("SQLiteOrganisationDataSource", () => {
         expect(await users.getDistinctOrganisations()).toEqual(["LOV", "Sorbonne Université"])
     })
 
-    test("updating a user resolves the organisation, deleting it keeps the anonymized value : ok", async () => {
+    test("updating a user resolves the organisation, deleting it removes the organisation and reads anonymized : ok", async () => {
         const user_id = await users.create(newUser("a@a.fr", "LOV"))
-        await users.create(newUser("b@a.fr", "IMEV"))
+        const imev_user_id = await users.create(newUser("b@a.fr", "IMEV"))
+        const imev = await organisations.getOne({ organisation_name: "IMEV" })
 
         await users.updateOne({ user_id, organisation: "imev" })
         expect(await userOrganisations()).toEqual(["IMEV", "IMEV"])
+        expect(await userOrganisationIds()).toEqual([imev!.organisation_id, imev!.organisation_id])
 
         await users.updateOne({ user_id, organisation: "anonymized", deleted: "2026-01-01T00:00:00.000Z" })
         expect(await userOrganisations()).toEqual(["anonymized", "IMEV"])
+        expect(await userOrganisationIds()).toEqual([null, imev!.organisation_id])
         expect(await names()).toEqual(["IMEV", "LOV"])
+        expect((await users.getOne({ user_id: imev_user_id }))!.organisation).toBe("IMEV")
+    })
+
+    test("an empty organisation is none, read as an empty name; the user search filters and sorts on the name : ok", async () => {
+        await users.create(newUser("a@a.fr", "LOV"))
+        await users.create(newUser("b@a.fr", "  "))
+        await users.create(newUser("c@a.fr", "IMEV"))
+
+        expect(await userOrganisations()).toEqual(["LOV", "", "IMEV"])
+        expect(await userOrganisationIds()).toEqual([expect.any(Number), null, expect.any(Number)])
+
+        const sorted = await users.getAll({ filter: [{ field: "organisation", operator: "<>", value: "" }], sort_by: [{ sort_by: "organisation", order_by: "ASC" }], page: 1, limit: 10 })
+        expect(sorted.items.map(user => user.email)).toEqual(["c@a.fr", "a@a.fr"])
+        expect(sorted.total).toBe(2)
+        const lov = await users.getAll({ filter: [{ field: "organisation", operator: "IN", value: ["LOV"] }], sort_by: [], page: 1, limit: 10 })
+        expect(lov.items.map(user => user.email)).toEqual(["a@a.fr"])
     })
 
     test("the search counts the active users and filters on the computed columns : ok", async () => {
@@ -76,15 +99,17 @@ describe("SQLiteOrganisationDataSource", () => {
         expect((await search([{ field: "organisation_id", operator: "IN", value: [] }])).total).toBe(0)
     })
 
-    test("a rename moves the users, a merge moves them and deletes the merged ones : ok", async () => {
+    test("a rename is seen by the users without touching them, a merge moves them and deletes the merged ones : ok", async () => {
         await users.create(newUser("a@a.fr", "Akvaplan-niva"))
         await users.create(newUser("b@a.fr", "Akvaplan Niva AS"))
         await users.create(newUser("c@a.fr", "IMEV"))
         const akvaplan = await organisations.getOne({ organisation_name: "Akvaplan-niva" })
         const akvaplan_as = await organisations.getOne({ organisation_name: "Akvaplan Niva AS" })
 
+        const ids_before = await userOrganisationIds()
         await organisations.updateOne({ organisation_id: akvaplan!.organisation_id, organisation_name: "Akvaplan-NIVA AS" })
         expect(await userOrganisations()).toEqual(["Akvaplan-NIVA AS", "Akvaplan Niva AS", "IMEV"])
+        expect(await userOrganisationIds()).toEqual(ids_before)
 
         await organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id])
         expect(await userOrganisations()).toEqual(["Akvaplan-NIVA AS", "Akvaplan-NIVA AS", "IMEV"])
@@ -158,10 +183,12 @@ describe("SQLiteOrganisationDataSource", () => {
         expect(await userOrganisations()).toEqual(["LOV Villefranche", "IMEV"])
     })
 
-    test("only an existing organisation is deleted : ok", async () => {
-        await users.create(newUser("a@a.fr", "LOV"))
+    test("only an existing organisation is deleted, never one a user points to : ok", async () => {
+        const user_id = await users.create(newUser("a@a.fr", "LOV"))
         const lov = await organisations.getOne({ organisation_name: "LOV" })
 
+        await expect(organisations.deleteOne(lov!.organisation_id)).rejects.toThrow(/FOREIGN KEY/)
+        await users.updateOne({ user_id, organisation: "IMEV" })
         expect(await organisations.deleteOne(lov!.organisation_id)).toBe(1)
         expect(await organisations.deleteOne(lov!.organisation_id)).toBe(0)
     })
