@@ -211,6 +211,27 @@ describe("reading text from sample archives", () => {
                 expect(open).toBeCalledTimes(3);
             });
 
+            test("reads an archive once when a second listing asks for its count during the first one", async () => {
+                // The reads of the first listing wait until both listings asked for every count.
+                let release!: () => void;
+                const gate = new Promise<void>(resolve => { release = resolve; });
+                const openZipEntry = (repo as any).openZipEntry.bind(repo);
+                const open = jest.spyOn(repo as any, "openZipEntry").mockImplementation(async (...args: unknown[]) => {
+                    await gate;
+                    return openZipEntry(...args);
+                });
+                const asked = jest.spyOn(repo as any, "getImportableSampleImagesCount");
+
+                const first = list();
+                const second = list();
+                while (asked.mock.calls.length < 4) await new Promise(resolve => setImmediate(resolve));
+                release();
+
+                expect(vignettes(await first)).toEqual([["s1", 3], ["s2", 3]]);
+                expect(vignettes(await second)).toEqual([["s1", 3], ["s2", 3]]);
+                expect(open).toBeCalledTimes(2);
+            });
+
             test("does not keep a failed count", async () => {
                 fs.writeFileSync(images_zip("s1"), "not a zip");
                 expect(vignettes(await list(["s1"]))).toEqual([["s1", 0], ["s2", 0]]);

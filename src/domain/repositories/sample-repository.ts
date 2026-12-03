@@ -39,6 +39,7 @@ import yauzl from 'yauzl';
 import archiver from 'archiver';
 import * as tar from 'tar';
 import { createZstdDecompressStream } from '../utils/zstd-stream';
+import { mapWithConcurrency } from '../utils/concurrency';
 
 // Sentinels the UVP6 firmware writes in place of the particle data of a particules.csv line
 // (legacy `GenerateRawHistogramUVPAPP`, uvp_sample_import.py).
@@ -62,6 +63,10 @@ function parseIntAt(text: string, start: number, end: number): number {
 
 // Bounds the vignette count cache (a few hundred bytes per sample).
 const MAX_CACHED_VIGNETTE_COUNTS = 10_000;
+// Archives read at once to count the vignettes of the import listing. Zip entries are inflated in
+// the libuv thread pool (4 threads by default): measured on 128 UVP6 samples (0.96 GB), 96 s one by
+// one, 41 s four at a time, 38 s eight at a time. More would only queue behind the pool and the disk.
+const VIGNETTE_COUNT_CONCURRENCY = 4;
 // Bounds the UVP6 operator email cache, same order of size.
 const MAX_CACHED_OPERATOR_EMAIL_CHECKS = 10_000;
 // Sample ids per lookup query in getSamplesByIds (twice this many SQL variables).
@@ -95,6 +100,8 @@ export class SampleRepositoryImpl implements SampleRepository {
     max_text_file_bytes = buffer_constants.MAX_STRING_LENGTH;
     // Vignette counts per TSV source file, see getImportableSampleImagesCount.
     private vignette_counts = new Map<string, { size: number, mtime_ms: number, count: number }>();
+    // Vignette counts being read, per sample source, see getImportableSampleImagesCount.
+    private vignette_counts_in_progress = new Map<string, Promise<number>>();
     // Operator email problem (null when none) per UVP6 particle archive, see uvp6OperatorEmailProblem.
     private operator_email_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null }>();
 
@@ -1213,21 +1220,31 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
     private async getImportableSamplesImagesCount(folderPath: string, instrument_model: string, samples: HeaderSampleModel[]): Promise<Map<string, number>> {
-        const sample_images_counts = new Map<string, number>();
+        // On a first listing nothing is cached yet and each count reads an archive: reading several at
+        // once keeps a large project under the gateway timeout of the server.
+        const counts = await mapWithConcurrency(samples, VIGNETTE_COUNT_CONCURRENCY,
+            (sample) => this.getImportableSampleImagesCount(folderPath, instrument_model, sample.profileId));
+        return new Map(samples.map((sample, index) => [sample.profileId, counts[index]]));
+    }
 
-        for (const sample of samples) {
-            const images_count = await this.getImportableSampleImagesCount(folderPath, instrument_model, sample.profileId);
-            sample_images_counts.set(sample.profileId, images_count);
-        }
-
-        return sample_images_counts;
+    // A listing that outlasts the gateway goes on on the server, and the RETRY of the import tab often
+    // comes before it ends: a count already being read is waited for, not read a second time, so that
+    // the retry does not double the reads of the first listing.
+    private getImportableSampleImagesCount(folderPath: string, instrument_model: string, sample_name: string): Promise<number> {
+        const key = JSON.stringify([folderPath, instrument_model, sample_name]);
+        const in_progress = this.vignette_counts_in_progress.get(key);
+        if (in_progress) return in_progress;
+        const count = this.readImportableSampleImagesCount(folderPath, instrument_model, sample_name)
+            .finally(() => this.vignette_counts_in_progress.delete(key));
+        this.vignette_counts_in_progress.set(key, count);
+        return count;
     }
 
     // The TSV is looked for in these sources, in this order; the first one it can be read from counts.
     // A count is kept per source file and read again only when the file changes (size or modification
     // time): the import tab, the QC preview and the import all list the samples, and the TSV of a long
     // deployment takes seconds to read.
-    private async getImportableSampleImagesCount(folderPath: string, instrument_model: string, sample_name: string): Promise<number> {
+    private async readImportableSampleImagesCount(folderPath: string, instrument_model: string, sample_name: string): Promise<number> {
         const tsv_file_name = `ecotaxa_${sample_name}.tsv`;
         const tsv_pattern = new RegExp(`(^|/)${tsv_file_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
         const openInZip = (zip_path: string) => async () => (await this.openZipEntry(zip_path, undefined, tsv_pattern)).stream;
