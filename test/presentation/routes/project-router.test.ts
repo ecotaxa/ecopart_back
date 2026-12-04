@@ -42,6 +42,7 @@ import { ImportCTDSamplesUseCase } from "../../../src/domain/interfaces/use-case
 import { ListImportedCTDSamplesUseCase } from "../../../src/domain/interfaces/use-cases/ctd_sample/list-imported-ctd-samples";
 import { DeleteImportedCTDSamplesUseCase } from "../../../src/domain/interfaces/use-cases/ctd_sample/delete-imported-ctd-samples";
 import { TOO_MANY_IMAGES_ERROR } from "../../../src/domain/utils/per-image-columns"
+import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../src/domain/use-cases/sample/preview-samples-qc-graphs"
 
 class MockMiddlewareAuth implements MiddlewareAuth {
     auth(req: Request, __: Response, next: NextFunction): void {
@@ -1304,6 +1305,15 @@ describe("Project Router", () => {
             const response = await request(server).post("/projects/1/samples/qc-graphs-preview").send({ sample_names: ["s1"] })
             expect(response.status).toBe(422)
             expect(response.body).toStrictEqual({ errors: ["Sample has too many images to be read at once"] })
+        });
+    });
+
+    describe("QC preview of too many samples at once", () => {
+        test("POST /projects/:project_id/samples/qc-graphs-preview answers 422 when the use case refuses the count", async () => {
+            mockPreviewSamplesQcGraphsUseCase.execute.mockRejectedValue(new Error(TOO_MANY_SAMPLES_TO_PREVIEW_ERROR))
+            const response = await request(server).post("/projects/1/samples/qc-graphs-preview").send({ sample_names: ["s1"] })
+            expect(response.status).toBe(422)
+            expect(response.body).toStrictEqual({ errors: [TOO_MANY_SAMPLES_TO_PREVIEW_ERROR] })
         });
     });
 

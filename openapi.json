@@ -9167,7 +9167,7 @@
     "/projects/{project_id}/samples/qc-graphs-preview": {
       "post": {
         "summary": "Preview import QC graphs for not-yet-imported samples",
-        "description": "Returns the same QC graph datasets as the per-sample endpoint (same vertical axis,\nimage selection and binning rules), but for a list of samples that have **not been\nimported yet** — computed on the fly from the project source folder. Lets the operator\nreview quality before committing an import (and then pass the approved names as\n`validated_samples` to the import endpoint). Each requested name must be importable\nfrom the source folder. For a preview, `sample_id` is null and\n`visual_qc_status_label` is `NOT_IMPORTED`.\n",
+        "description": "Returns the same QC graph datasets as the per-sample endpoint (same vertical axis,\nimage selection and binning rules), but for a list of samples that have **not been\nimported yet** — computed on the fly from the project source folder. Lets the operator\nreview quality before committing an import (and then pass the approved names as\n`validated_samples` to the import endpoint). Each requested name must be importable\nfrom the source folder. For a preview, `sample_id` is null and\n`visual_qc_status_label` is `NOT_IMPORTED`.\n\nAt most `QC_PREVIEW_MAX_SAMPLES` (10) names per request: the samples are read one after\nthe other (11–17 s for a UVP5 sample), so a long list is requested page by page.\n",
         "tags": [
           "Samples"
         ],
@@ -9218,7 +9218,7 @@
             "description": "Project, source folder or meta header not found."
           },
           "422": {
-            "description": "Validation error, a requested sample is not importable, or it has too many images to be read at once (more than 30 million)."
+            "description": "Validation error (including more than 10 sample names), a requested sample is not importable, or it has too many images to be read at once (more than 30 million)."
           },
           "500": {
             "description": "Internal server error."
