@@ -13,6 +13,12 @@ import { effectiveDepthOffset } from "../../utils/depth-offset";
 // Status label for a sample that has not been imported yet (no DB row, no visual_qc_status).
 const NOT_IMPORTED_LABEL = "NOT_IMPORTED";
 
+// At most this many samples per request. The samples of a request are read one after the other
+// (11–17 s for a UVP5 sample), so a large batch outlives the reverse proxy timeout and the operator
+// only gets an error: callers ask for the graphs page by page instead.
+export const QC_PREVIEW_MAX_SAMPLES = 10;
+export const TOO_MANY_SAMPLES_TO_PREVIEW_ERROR = `Too many samples to preview at once, at most ${QC_PREVIEW_MAX_SAMPLES}: request the QC graphs page by page`;
+
 export class PreviewSamplesQcGraphs implements PreviewSamplesQcGraphsUseCase {
     userRepository: UserRepository;
     sampleRepository: SampleRepository;
@@ -33,6 +39,7 @@ export class PreviewSamplesQcGraphs implements PreviewSamplesQcGraphsUseCase {
         await this.ensureUserCanGet(current_user, project_id);
 
         if (!sample_names || sample_names.length === 0) throw new Error("No samples to preview");
+        if (sample_names.length > QC_PREVIEW_MAX_SAMPLES) throw new Error(TOO_MANY_SAMPLES_TO_PREVIEW_ERROR);
 
         const project = await this.projectRepository.getProject({ project_id });
         if (!project) throw new Error("Cannot find project");

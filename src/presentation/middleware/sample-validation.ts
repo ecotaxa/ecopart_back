@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { validationResult, query, body } from 'express-validator';
 //check
 import { IMiddlewareSampleValidation } from '../interfaces/middleware/sample-validation';
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/use-cases/sample/preview-samples-qc-graphs';
 
 
 export class MiddlewareSampleValidation implements IMiddlewareSampleValidation {
@@ -55,7 +56,8 @@ export class MiddlewareSampleValidation implements IMiddlewareSampleValidation {
     rulesPreviewQcGraphs = [
         body('sample_names')
             .exists().withMessage('sample_names are required.').bail()
-            .isArray({ min: 1 }).withMessage('sample_names must be a non-empty array.'),
+            .isArray({ min: 1 }).withMessage('sample_names must be a non-empty array.').bail()
+            .isArray({ max: QC_PREVIEW_MAX_SAMPLES }).withMessage(TOO_MANY_SAMPLES_TO_PREVIEW_ERROR),
         body('sample_names.*')
             .isString().withMessage('Each sample name must be a string.'),
         (req: Request, res: Response, next: NextFunction) => {

@@ -37,6 +37,7 @@ import { MigrateEcotaxaProjectUseCase } from '../../domain/interfaces/use-cases/
 
 import { CustomRequest } from '../../domain/entities/auth'
 import { TOO_MANY_IMAGES_ERROR } from '../../domain/utils/per-image-columns'
+import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/use-cases/sample/preview-samples-qc-graphs'
 import { IMiddlewareSampleValidation } from '../interfaces/middleware/sample-validation'
 
 // What SearchProjects throws for a managers, members or granted_users filter that is not a user id or a list of them
@@ -2161,6 +2162,9 @@ export default function ProjectRouter(
      *       `validated_samples` to the import endpoint). Each requested name must be importable
      *       from the source folder. For a preview, `sample_id` is null and
      *       `visual_qc_status_label` is `NOT_IMPORTED`.
+     *
+     *       At most `QC_PREVIEW_MAX_SAMPLES` (10) names per request: the samples are read one after
+     *       the other (11–17 s for a UVP5 sample), so a long list is requested page by page.
      *     tags: [Samples]
      *     security:
      *       - cookieAccessToken: []
@@ -2190,7 +2194,7 @@ export default function ProjectRouter(
      *       404:
      *         description: Project, source folder or meta header not found.
      *       422:
-     *         description: Validation error, a requested sample is not importable, or it has too many images to be read at once (more than 30 million).
+     *         description: Validation error (including more than 10 sample names), a requested sample is not importable, or it has too many images to be read at once (more than 30 million).
      *       500:
      *         description: Internal server error.
      */
@@ -2206,6 +2210,7 @@ export default function ProjectRouter(
             else if (err.message.includes("Folder does not exist at path")) res.status(404).send({ errors: [err.message] })
             else if (err.message.includes("Meta header file not found")) res.status(404).send({ errors: [err.message] })
             else if (err.message === "No samples to preview") res.status(422).send({ errors: [err.message] })
+            else if (err.message === TOO_MANY_SAMPLES_TO_PREVIEW_ERROR) res.status(422).send({ errors: [err.message] })
             else if (err.message.startsWith("Samples not importable")) res.status(422).send({ errors: [err.message] })
             else if (err.message === "Unknown instrument model") res.status(422).send({ errors: [err.message] })
             else if (err.message === TOO_MANY_IMAGES_ERROR) res.status(422).send({ errors: [err.message] })
