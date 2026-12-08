@@ -656,4 +656,30 @@ describe('task repository (integration)', () => {
         })
     })
 
+    describe('EcoTaxa job of a task', () => {
+        test('the task keeps its EcoTaxa job and gives the page of the job in EcoTaxa : ok', async () => {
+            const instance_id = await run(db, `INSERT INTO ecotaxa_instance (ecotaxa_instance_name, ecotaxa_instance_description, ecotaxa_instance_url)
+                VALUES ('test', 'test', 'https://ecotaxa.example.org/')`)
+            const task_id = await newTask(TaskType.Import_EcoTaxa)
+            const other_task_id = await newTask(TaskType.Import_EcoTaxa)
+
+            await taskRepo.setTaskEcoTaxaJob(task_id, instance_id, 1234)
+
+            const task = taskRepo.toPublicTask((await taskRepo.getOneTask({ task_id }))!)
+            expect(task.task_ecotaxa_job_id).toBe(1234)
+            expect(task.task_ecotaxa_job_url).toBe('https://ecotaxa.example.org/gui/job/show/1234')
+            expect(task).not.toHaveProperty('task_ecotaxa_instance_url')
+            const other = taskRepo.toPublicTask((await taskRepo.getOneTask({ task_id: other_task_id }))!)
+            expect([other.task_ecotaxa_job_id, other.task_ecotaxa_job_url]).toEqual([null, null])
+
+            // The task search reads it too
+            const found = await taskDs.getAll({ filter: [{ field: 'task_id', operator: '=', value: task_id }], sort_by: [], page: 1, limit: 10 } as any)
+            expect(taskRepo.toPublicTask(found.items[0]).task_ecotaxa_job_url).toBe('https://ecotaxa.example.org/gui/job/show/1234')
+
+            // Without its instance, the job id stays but there is no page to give
+            await run(db, 'DELETE FROM ecotaxa_instance WHERE ecotaxa_instance_id = ?', [instance_id])
+            const orphan = taskRepo.toPublicTask((await taskRepo.getOneTask({ task_id }))!)
+            expect([orphan.task_ecotaxa_job_id, orphan.task_ecotaxa_job_url]).toEqual([1234, null])
+        })
+    })
 })

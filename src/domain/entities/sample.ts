@@ -67,14 +67,15 @@ export interface PrivateSampleModel extends SampleRequestCreationModel {
     visual_qc_status_id: number;                // Quality check status
     visual_qc_comment: string | null;           // QC reviewer comment (null until reviewed)
     visual_qc_validation_utc_date_time: string | null; // When the sample was validated/rejected (null until reviewed = source of truth for "reviewed")
-    ecotaxa_import_status_id: number; // EcoTaxa import status
+    ecotaxa_import_status_id: number; // Status of the EcoTaxa import job
     ecotaxa_sample_imported: boolean;        // EcoTaxa sample imported flag
     ecotaxa_sample_import_utc_date_time: string;      // EcoTaxa sample import date
     ecotaxa_sample_id: number;               // EcoTaxa sample identifier
     ecotaxa_sample_tsv_file_name: string;    // EcoTaxa TSV file name
     ecotaxa_sample_local_folder_tsv_path: string; // Local path to the TSV file to import
     ecotaxa_sample_nb_images: number;        // EcoTaxa number of images
-    ecotaxa_sample_task_id: number; // EcoTaxa sample task identifier
+    ecotaxa_sample_task_id: number; // EcoTaxa id of the EcoTaxa import job
+    ecotaxa_import_task_id: number | null; // IMPORT_ECO_TAXA task that sent the sample to EcoTaxa
     ctd_imported: boolean;                   // CTD file imported flag
     ctd_station_id: string | null;           // CTD station identifier (from sample station_id at import time)
     ctd_file_extension: string | null;       // CTD file extension (e.g. 'ctd')
@@ -128,14 +129,15 @@ export interface SampleUpdateModel {
     visual_qc_validator_user_id?: number;      // Who validated/rejected
     visual_qc_comment?: string | null;         // QC reviewer comment
     visual_qc_validation_utc_date_time?: string | null; // When validated/rejected (ISO)
-    ecotaxa_import_status_id?: number | null; // EcoTaxa import status
+    ecotaxa_import_status_id?: number | null; // Status of the EcoTaxa import job
     ecotaxa_sample_imported?: boolean;                           // EcoTaxa sample imported flag
     ecotaxa_sample_import_utc_date_time?: string | null;                  // EcoTaxa sample import date
     ecotaxa_sample_id?: number | null;                           // EcoTaxa sample identifier
     ecotaxa_sample_tsv_file_name?: string | null;                // EcoTaxa TSV file name
     ecotaxa_sample_local_folder_tsv_path?: string | null; // Local path to the TSV file to import
     ecotaxa_sample_nb_images?: number | null;                    // EcoTaxa number of images
-    ecotaxa_sample_task_id?: number | null; // EcoTaxa sample task identifier
+    ecotaxa_sample_task_id?: number | null; // EcoTaxa id of the EcoTaxa import job
+    ecotaxa_import_task_id?: number | null; // IMPORT_ECO_TAXA task that sent the sample to EcoTaxa
     ctd_imported?: boolean;                                      // CTD file imported flag
     ctd_station_id?: string | null;                             // CTD station identifier
     ctd_file_extension?: string | null;                         // CTD file extension
@@ -200,14 +202,14 @@ export interface SampleRequestModel {
     visual_qc_validator_user_id?: number;                      // Quality check validator user identifier
     sample_type_id?: number;                                      // Sample type depth or time
     project_id?: number;                                          // Project identifier
-    ecotaxa_import_status_id?: number; // EcoTaxa import status
+    ecotaxa_import_status_id?: number; // Status of the EcoTaxa import job
     ecotaxa_sample_imported?: boolean;                           // EcoTaxa sample imported flag
     ecotaxa_sample_import_utc_date_time?: string;                         // EcoTaxa sample import date
     ecotaxa_sample_id?: number;                                  // EcoTaxa sample identifier
     ecotaxa_sample_tsv_file_name?: string;                       // EcoTaxa TSV file name
     ecotaxa_sample_local_folder_tsv_path?: string; // Local path to the TSV file to import
     ecotaxa_sample_nb_images?: number;                           // EcoTaxa number of images
-    ecotaxa_sample_task_id?: number; // EcoTaxa sample task identifier
+    ecotaxa_sample_task_id?: number; // EcoTaxa id of the EcoTaxa import job
     ctd_imported?: boolean;                                      // CTD file imported flag
     ctd_station_id?: string | null;                             // CTD station identifier
     ctd_file_extension?: string | null;                         // CTD file extension
@@ -295,6 +297,18 @@ export interface EcoTaxaImportStatusModel {
 export interface EcoTaxaImportStatusRequestModel {
     ecotaxa_import_status_id?: number;
     ecotaxa_import_status_label?: string;                   // Can be IN_PROGRESS, SUCCESS, ERROR
+}
+// Labels of the ecotaxa_import_status table: where the EcoTaxa import job of a sample stands
+export enum EcoTaxaImportStatus {
+    InProgress = "IN_PROGRESS",
+    Success = "SUCCESS",
+    Error = "ERROR",
+}
+// The EcoTaxa import of a sample: an undefined id is left as it is
+export interface EcoTaxaImportStateModel {
+    status: EcoTaxaImportStatus;
+    ecotaxa_job_id?: number | null;          // EcoTaxa id of the import job (sample.ecotaxa_sample_task_id)
+    ecotaxa_import_task_id?: number | null;  // EcoPart IMPORT_ECO_TAXA task
 }
 
 /* HEADER */

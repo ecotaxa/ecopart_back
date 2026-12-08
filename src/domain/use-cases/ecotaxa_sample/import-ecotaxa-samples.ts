@@ -8,7 +8,7 @@ import { EcotaxaAccountRepository } from "../../interfaces/repositories/ecotaxa_
 
 import { ImportEcoTaxaSamplesUseCase } from "../../interfaces/use-cases/ecotaxa_sample/import-ecotaxa-samples";
 
-import { PublicImportableEcoTaxaSampleResponseModel, SampleUpdateModel } from "../../entities/sample";
+import { EcoTaxaImportStatus, PublicImportableEcoTaxaSampleResponseModel, SampleUpdateModel } from "../../entities/sample";
 import { UserUpdateModel } from "../../entities/user";
 import { ProjectResponseModel } from "../../entities/project";
 import { PublicTaskRequestCreationModel, PublicTaskResponseModel, TaskResponseModel, TasksStatus, TaskType } from "../../entities/task";
@@ -115,6 +115,8 @@ export class ImportEcoTaxaSamples implements ImportEcoTaxaSamplesUseCase {
         }
         //filter importable_samples to keep only the ones to import
         const samples_to_import: PublicImportableEcoTaxaSampleResponseModel[] = importable_samples.filter(sample => samples_names_to_import.includes(sample.sample_name));
+        // EcoTaxa id of the import job, once EcoTaxa has started it
+        let ecotaxa_job_id: number | null = null;
         try {
             //TODO LATER generate a qc report by sample, but we can already set the qc flag to un validated
 
@@ -122,28 +124,36 @@ export class ImportEcoTaxaSamples implements ImportEcoTaxaSamplesUseCase {
             await this.importEcoTaxaSamplesInDb(task_id, samples_to_import, log);
 
             // 3/3  import samples in ecotaxa
-            //const ecotaxa_tasks_id = 
-            await this.importEcoTaxaSamplesToEcotaxa(task_id, log, samples_to_import, project);
-            //this.sampleRepository.updateEcoTaxaSamplesInDbWithEcotaxaInfo(samples_names_to_import, ecotaxa_tasks_id, task_id);
+            await this.importEcoTaxaSamplesToEcotaxa(task_id, log, samples_to_import, project, (job_id) => { ecotaxa_job_id = job_id; });
+            await this.sampleRepository.setEcoTaxaImportState(samples_to_import.map(sample => sample.sample_id), { status: EcoTaxaImportStatus.Success });
             // finish task
             await this.taskRepository.finishTask({ task_id: task_id });
 
         } catch (error) {
             console.error("Error during EcoTaxa samples import:", error);
             // rollback : delete created ecotaxa samples in db
-            await this.deleteEcoTaxaSamplesFromDb(task, samples_to_import, error);
+            await this.deleteEcoTaxaSamplesFromDb(task, samples_to_import, error, ecotaxa_job_id);
             await this.taskRepository.failedTask(task_id, error);
             //todo abbort import in ecotaxa?
         }
 
     }
-    // The EcoTaxa job reports its own progress, which fills the 50-99% of the task.
-    async importEcoTaxaSamplesToEcotaxa(task_id: number, log: TaskLogger, samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], project: ProjectResponseModel) {
+    // The EcoTaxa job reports its own progress, which fills the 50-99% of the task. Its EcoTaxa id is written on
+    // the task and the samples as soon as EcoTaxa starts it, and given to on_job_started.
+    async importEcoTaxaSamplesToEcotaxa(task_id: number, log: TaskLogger, samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], project: ProjectResponseModel, on_job_started: (ecotaxa_job_id: number | null) => void = () => undefined) {
         await this.taskRepository.updateTaskProgress({ task_id: task_id }, 40, `Step 3/3 EcoTaxa import : sending ${samples_to_import.length} sample(s) to EcoTaxa`);
         await this.ecotaxa_accountRepository.importEcoTaxaSamplesInEcoTaxa(samples_to_import, project,
             (message) => log("Step 3/3 EcoTaxa import : " + message),
             (progress_pct, progress_msg) => this.taskRepository.updateTaskProgress({ task_id: task_id }, 50 + Math.round(Math.min(Math.max(progress_pct ?? 0, 0), 100) * 0.49),
-                `Step 3/3 EcoTaxa import : EcoTaxa job at ${progress_pct ?? "?"}%${progress_msg ? `, ${progress_msg}` : ""}`));
+                `Step 3/3 EcoTaxa import : EcoTaxa job at ${progress_pct ?? "?"}%${progress_msg ? `, ${progress_msg}` : ""}`),
+            async (job_id) => {
+                const ecotaxa_job_id = Number.isInteger(Number(job_id)) ? Number(job_id) : null;
+                on_job_started(ecotaxa_job_id);
+                if (ecotaxa_job_id !== null && project.ecotaxa_instance_id) {
+                    await this.taskRepository.setTaskEcoTaxaJob(task_id, project.ecotaxa_instance_id, ecotaxa_job_id);
+                }
+                await this.sampleRepository.setEcoTaxaImportState(samples_to_import.map(sample => sample.sample_id), { status: EcoTaxaImportStatus.InProgress, ecotaxa_job_id });
+            });
     }
     private async listImportableEcoTaxaSamples(project: ProjectResponseModel): Promise<PublicImportableEcoTaxaSampleResponseModel[]> {
         await this.sampleRepository.ensureFolderExists(project.root_folder_path);
@@ -191,7 +201,8 @@ export class ImportEcoTaxaSamples implements ImportEcoTaxaSamplesUseCase {
     // Rollback of step 2/3. Never throws: a failing rollback is logged, and the task still reaches its
     // final status. Only samples not yet imported into EcoTaxa are importable, so the ones flagged now
     // are this task's: they are found by id, a sample name being unique only within its project.
-    async deleteEcoTaxaSamplesFromDb(task: TaskResponseModel, samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], error: unknown) {
+    // The samples keep the failure: EcoTaxa import status ERROR, this task, and the EcoTaxa job id when there was one.
+    async deleteEcoTaxaSamplesFromDb(task: TaskResponseModel, samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], error: unknown, ecotaxa_job_id: number | null = null) {
         const prefix = cleanupLogPrefix(error);
         const log = (message: string) => this.taskRepository.logMessage(task.task_log_file_path, `${prefix} : ${message}`).catch(() => undefined);
 
@@ -208,17 +219,19 @@ export class ImportEcoTaxaSamples implements ImportEcoTaxaSamplesUseCase {
             await log(`EcoTaxa import fields reset for ${flagged.map(sample => `${sample.sample_name} (sample_id ${sample.sample_id}, project ${sample.project_id})`).join(", ")}`);
         } catch (cleanup_error) {
             await log(`reset failed, samples may remain marked as imported in EcoTaxa : ${(cleanup_error as Error).message}`);
+            return;
+        }
+        try {
+            const sample_ids = samples_to_import.map(sample => sample.sample_id);
+            await this.sampleRepository.setEcoTaxaImportState(sample_ids, { status: EcoTaxaImportStatus.Error, ecotaxa_job_id, ecotaxa_import_task_id: task.task_id });
+            await log(`EcoTaxa import status set to ERROR${ecotaxa_job_id === null ? "" : `, EcoTaxa job ${ecotaxa_job_id} kept`}`);
+        } catch (status_error) {
+            await log(`EcoTaxa import status not set to ERROR : ${(status_error as Error).message}`);
         }
     }
 
     async importEcoTaxaSamplesInDb(task_id: number, samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], log: TaskLogger = async () => undefined): Promise<number> {
         await this.taskRepository.updateTaskProgress({ task_id: task_id }, 25, "Step 2/3 EcoTaxa samples db creation : start");
-
-        // Common EcoTaxa sample data
-        // will be SET when calling ecotaxa api
-        //ecotaxa_import_status_id: undefined,
-        // ecotaxa_sample_id: undefined
-        // ecotaxa_sample_task_id: undefined
 
         // Format EcoTaxa samples to import
         const formated_samples: SampleUpdateModel[] =
@@ -237,6 +250,8 @@ export class ImportEcoTaxaSamples implements ImportEcoTaxaSamplesUseCase {
 
         // Create ecotaxa samples in db
         const nb_of_updated_samples = await this.sampleRepository.createManyEcoTaxaSamples(formated_samples);
+        // This task, no EcoTaxa job yet: a previous attempt's job id is cleared
+        await this.sampleRepository.setEcoTaxaImportState(samples_to_import.map(sample => sample.sample_id), { status: EcoTaxaImportStatus.InProgress, ecotaxa_job_id: null, ecotaxa_import_task_id: task_id });
         for (const sample of samples_to_import) {
             await log(`Step 2/3 EcoTaxa samples db creation : ${sample.sample_name} (sample_id ${sample.sample_id}) marked as imported into EcoTaxa, ${sample.images} image(s), ${sample.tsv_file_name}`);
         }

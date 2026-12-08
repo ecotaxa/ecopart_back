@@ -3599,11 +3599,13 @@
           },
           "ecotaxa_import_status_id": {
             "type": "integer",
-            "description": "EcoTaxa import status ID."
+            "nullable": true,
+            "description": "Status ID of the EcoTaxa import job of the sample."
           },
           "ecotaxa_import_status_label": {
             "type": "string",
-            "description": "EcoTaxa import status label."
+            "nullable": true,
+            "description": "Status of the EcoTaxa import job of the sample, `IN_PROGRESS`, `SUCCESS` or `ERROR` (the last import attempt failed, `ecotaxa_sample_imported` is false). Null for a sample never sent to EcoTaxa by EcoPart."
           },
           "ecotaxa_sample_imported": {
             "type": "boolean",
@@ -3637,7 +3639,12 @@
           "ecotaxa_sample_task_id": {
             "type": "integer",
             "nullable": true,
-            "description": "ID of the task that imported the sample into EcoTaxa (see `GET /projects/{project_id}/tasks/{task_id}`)."
+            "description": "EcoTaxa ID of the EcoTaxa import job of the sample (an EcoTaxa job, not an EcoPart task), kept when the job failed."
+          },
+          "ecotaxa_import_task_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "ID of the IMPORT_ECO_TAXA task that sent the sample to EcoTaxa (see `GET /projects/{project_id}/tasks/{task_id}`), kept when it failed. Null once the task is deleted."
           },
           "ctd_imported": {
             "type": "boolean",
@@ -3839,6 +3846,16 @@
           "task_result": {
             "type": "string",
             "description": "Task result summary."
+          },
+          "task_ecotaxa_job_id": {
+            "type": "integer",
+            "nullable": true,
+            "description": "EcoTaxa ID of the EcoTaxa job the task started (an EcoTaxa import), null without one."
+          },
+          "task_ecotaxa_job_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Page of that job in EcoTaxa (`<instance>/gui/job/show/<id>`). EcoTaxa shows it to the job owner, the generic EcoPart account of the instance, and to the EcoTaxa administrators only. Null without a job or once its EcoTaxa instance is removed."
           },
           "task_error": {
             "type": "string",
@@ -7478,7 +7495,7 @@
       },
       "patch": {
         "summary": "Update project",
-        "description": "Update an existing project. Can update project info, privileges, and EcoTaxa settings.\n\n### Managing the EcoTaxa link\n\n* **Link an existing EcoTaxa project**: send `ecotaxa_project_id`, `ecotaxa_instance_id`\n  and `ecotaxa_account_id`. The EcoTaxa account must be manager of that EcoTaxa project,\n  and the EcoTaxa project must not already be linked to another EcoPart project.\n* **Create and link a new EcoTaxa project**: send `new_ecotaxa_project: true`,\n  `ecotaxa_instance_id` and `ecotaxa_account_id` (`ecotaxa_project_id` must be omitted or null).\n* **Unlink the EcoTaxa project currently linked**: send `ecotaxa_project_id: null`.\n  This is the only field required, `ecotaxa_instance_id` and `ecotaxa_account_id` can be omitted.\n\n### What unlinking does\n\n1. Clears `ecotaxa_project_id`, `ecotaxa_project_name` and `ecotaxa_instance_id` on the EcoPart project.\n2. Resets the EcoTaxa import state of every sample of the project: `ecotaxa_sample_imported`,\n   `ecotaxa_import_status_id`, `ecotaxa_sample_import_utc_date_time`, `ecotaxa_sample_id`,\n   `ecotaxa_sample_tsv_file_name`, `ecotaxa_sample_local_folder_tsv_path`,\n   `ecotaxa_sample_nb_images` and `ecotaxa_sample_task_id`.\n3. Removes the generic EcoPart account from the managers of the EcoTaxa project.\n\nThe EcoTaxa project and the data already exported to it are never deleted. Once unlinked,\nthe same EcoTaxa project can be linked again, to this project or to another one.\nUnlinking a project that has no EcoTaxa link only resets the local fields.\n\nIf the EcoTaxa project still exists but the generic EcoPart account cannot manage it anymore,\nthe call fails with `Given EcoTaxa account is not manager in the old EcoTaxa project...` (500).\nIf the EcoTaxa project no longer exists on the EcoTaxa side (404), the link is removed anyway.\n",
+        "description": "Update an existing project. Can update project info, privileges, and EcoTaxa settings.\n\n### Managing the EcoTaxa link\n\n* **Link an existing EcoTaxa project**: send `ecotaxa_project_id`, `ecotaxa_instance_id`\n  and `ecotaxa_account_id`. The EcoTaxa account must be manager of that EcoTaxa project,\n  and the EcoTaxa project must not already be linked to another EcoPart project.\n* **Create and link a new EcoTaxa project**: send `new_ecotaxa_project: true`,\n  `ecotaxa_instance_id` and `ecotaxa_account_id` (`ecotaxa_project_id` must be omitted or null).\n* **Unlink the EcoTaxa project currently linked**: send `ecotaxa_project_id: null`.\n  This is the only field required, `ecotaxa_instance_id` and `ecotaxa_account_id` can be omitted.\n\n### What unlinking does\n\n1. Clears `ecotaxa_project_id`, `ecotaxa_project_name` and `ecotaxa_instance_id` on the EcoPart project.\n2. Resets the EcoTaxa import state of every sample of the project: `ecotaxa_sample_imported`,\n   `ecotaxa_import_status_id`, `ecotaxa_sample_import_utc_date_time`, `ecotaxa_sample_id`,\n   `ecotaxa_sample_tsv_file_name`, `ecotaxa_sample_local_folder_tsv_path`,\n   `ecotaxa_sample_nb_images`, `ecotaxa_sample_task_id` and `ecotaxa_import_task_id`.\n3. Removes the generic EcoPart account from the managers of the EcoTaxa project.\n\nThe EcoTaxa project and the data already exported to it are never deleted. Once unlinked,\nthe same EcoTaxa project can be linked again, to this project or to another one.\nUnlinking a project that has no EcoTaxa link only resets the local fields.\n\nIf the EcoTaxa project still exists but the generic EcoPart account cannot manage it anymore,\nthe call fails with `Given EcoTaxa account is not manager in the old EcoTaxa project...` (500).\nIf the EcoTaxa project no longer exists on the EcoTaxa side (404), the link is removed anyway.\n",
         "tags": [
           "Projects"
         ],

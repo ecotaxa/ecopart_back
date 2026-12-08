@@ -85,6 +85,10 @@ export interface TaskResponseModel {
     task_progress_msg?: string;
     task_result?: string;
     task_error?: string;
+
+    // The EcoTaxa job the task started (an EcoTaxa import), and the URL of the instance it runs on
+    task_ecotaxa_job_id?: number | null;
+    task_ecotaxa_instance_url?: string | null;
 }
 
 // Restricts a task search to the tasks a user may view: the ones they own, or the ones attached to
@@ -100,12 +104,14 @@ export interface TaskProjectModel {
 }
 
 // API-facing task: the log file path is a server path, the log itself is served by GET /tasks/:id/log.
-export type PublicTaskResponseModel = Omit<TaskResponseModel, "task_log_file_path" | "task_log_purged_utc_date_time"> & {
+export type PublicTaskResponseModel = Omit<TaskResponseModel, "task_log_file_path" | "task_log_purged_utc_date_time" | "task_ecotaxa_instance_url"> & {
     // The exported projects, on an export task read by GET /tasks/:id.
     task_projects?: TaskProjectModel[];
     // From this date GET /tasks/:id/log only gives the WARNING lines of the log (410 when it has none): set
     // on a task that succeeded (DONE), null otherwise.
     task_log_expiration_utc_date_time?: string | null;
+    // Page of the EcoTaxa job of the task (task_ecotaxa_job_id) in EcoTaxa, null without one
+    task_ecotaxa_job_url?: string | null;
 };
 
 export interface PrivateTaskRequestModel {
@@ -149,4 +155,6 @@ export interface PrivateTaskUpdateModel {
     task_progress_msg?: string;
     task_result?: string;
     task_error?: string;
+    task_ecotaxa_job_id?: number | null;
+    task_ecotaxa_instance_id?: number | null;
 }

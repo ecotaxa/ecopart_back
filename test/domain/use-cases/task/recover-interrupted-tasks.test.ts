@@ -7,7 +7,7 @@ import { MockSampleRepository } from "../../../mocks/sample-mock";
 import { TaskResponseModel_1 } from "../../../entities/task";
 import { RecoverInterruptedTasks, TASK_INTERRUPTED_MESSAGE } from "../../../../src/domain/use-cases/task/recover-interrupted-tasks";
 import { TASK_CANCELLED_MESSAGE } from "../../../../src/domain/constants/task";
-import { PublicSampleModel } from "../../../../src/domain/entities/sample";
+import { EcoTaxaImportStatus, PublicSampleModel } from "../../../../src/domain/entities/sample";
 import { projectResponseModel } from "../../../entities/project";
 
 let mockTaskRepository: TaskRepository;
@@ -159,6 +159,36 @@ describe("Recover Interrupted Tasks Use Case", () => {
             await recoverInterruptedTasks.execute();
 
             expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledTimes(0);
+        });
+
+        test("an EcoTaxa import : its samples still IN_PROGRESS get ERROR, the others are left alone : ok", async () => {
+            const task = { ...TaskResponseModel_1, task_id: 11, task_type: "IMPORT_ECO_TAXA", task_project_id: 5, task_status: "RUNNING", task_params: JSON.stringify({ samples: ["s1", "s2", "s3"] }) as any }
+            jest.spyOn(mockTaskRepository, "getActiveTasks").mockResolvedValue([task])
+            const status: Record<string, string | null> = { s1: EcoTaxaImportStatus.InProgress, s2: EcoTaxaImportStatus.Success, s3: EcoTaxaImportStatus.InProgress }
+            jest.spyOn(mockSampleRepository, "getSample").mockImplementation((async (sample: any) =>
+                ({ sample_id: Number(sample.sample_name.slice(1)), sample_name: sample.sample_name, ecotaxa_import_status_label: status[sample.sample_name] })) as any)
+            jest.spyOn(mockSampleRepository, "setEcoTaxaImportState").mockResolvedValue(2)
+            jest.spyOn(mockSampleRepository, "deleteSamplesFromImportFolder")
+
+            await recoverInterruptedTasks.execute();
+
+            // No job id given: the samples keep theirs
+            expect(mockSampleRepository.setEcoTaxaImportState).toBeCalledWith([1, 3], { status: EcoTaxaImportStatus.Error });
+            expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledTimes(0);
+            expect(mockTaskRepository.logMessage).toBeCalledWith(task.task_log_file_path, "Interrupted task cleanup, EcoTaxa import status set to ERROR for s1, s3: "
+                + "they stay marked as imported, as the EcoTaxa job may have gone on after the interruption. Check them in the EcoTaxa project.");
+        });
+
+        test("an EcoTaxa import stopped before step 2 : no sample is IN_PROGRESS, nothing changes : ok", async () => {
+            const task = { ...TaskResponseModel_1, task_id: 12, task_type: "IMPORT_ECO_TAXA", task_project_id: 5, task_status: "RUNNING", task_params: JSON.stringify({ samples: ["s1"] }) as any }
+            jest.spyOn(mockTaskRepository, "getActiveTasks").mockResolvedValue([task])
+            jest.spyOn(mockSampleRepository, "getSample").mockResolvedValue({ sample_id: 1, sample_name: "s1", ecotaxa_import_status_label: null } as unknown as PublicSampleModel)
+            jest.spyOn(mockSampleRepository, "setEcoTaxaImportState")
+
+            await recoverInterruptedTasks.execute();
+
+            expect(mockSampleRepository.setEcoTaxaImportState).toBeCalledTimes(0);
+            expect(mockTaskRepository.logMessage).toBeCalledTimes(0);
         });
 
         test("a failing cleanup is reported and does not stop the recovery", async () => {

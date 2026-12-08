@@ -93,6 +93,17 @@ components:
         task_result:
           type: string
           description: Task result summary.
+        task_ecotaxa_job_id:
+          type: integer
+          nullable: true
+          description: EcoTaxa ID of the EcoTaxa job the task started (an EcoTaxa import), null without one.
+        task_ecotaxa_job_url:
+          type: string
+          nullable: true
+          description: >-
+            Page of that job in EcoTaxa (`<instance>/gui/job/show/<id>`). EcoTaxa shows it to the job owner, the
+            generic EcoPart account of the instance, and to the EcoTaxa administrators only. Null without a job or
+            once its EcoTaxa instance is removed.
         task_error:
           type: string
           description: Task error message if failed.

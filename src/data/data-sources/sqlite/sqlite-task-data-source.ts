@@ -113,7 +113,7 @@ export class SQLiteTaskDataSource implements TaskDataSource {
         // sub-query, otherwise a filter on a joined/computed column (task_owner) is
         // unresolvable in the sub-query. They are all many-to-one, so they never multiply
         // rows and COUNT(*) stays exact.
-        const JOINS = ` LEFT JOIN user ON task.task_owner_id = user.user_id LEFT JOIN task_type ON task.task_type_id = task_type.task_type_id LEFT JOIN task_status ON task.task_status_id = task_status.task_status_id`
+        const JOINS = ` LEFT JOIN user ON task.task_owner_id = user.user_id LEFT JOIN task_type ON task.task_type_id = task_type.task_type_id LEFT JOIN task_status ON task.task_status_id = task_status.task_status_id LEFT JOIN ecotaxa_instance ON task.task_ecotaxa_instance_id = ecotaxa_instance.ecotaxa_instance_id`
 
         // Resolve a domain filter field to the physical SQL column/expression to filter on.
         // task_owner is not a real column: it is the "First Last (email)" string built from the
@@ -132,7 +132,7 @@ export class SQLiteTaskDataSource implements TaskDataSource {
         };
 
         // Get the limited rows and the total count of rows //  WHERE your_condition
-        let sql = `SELECT task.*, user.first_name, user.last_name, user.email, task_type.task_type_label, task_status.task_status_label, (SELECT COUNT(*) FROM task` + JOINS
+        let sql = `SELECT task.*, user.first_name, user.last_name, user.email, task_type.task_type_label, task_status.task_status_label, ecotaxa_instance.ecotaxa_instance_url AS task_ecotaxa_instance_url, (SELECT COUNT(*) FROM task` + JOINS
         const params: any[] = []
         let filtering_sql = ""
         const params_filtering: any[] = []
@@ -234,6 +234,8 @@ export class SQLiteTaskDataSource implements TaskDataSource {
                             task_params: row.task_params,
                             task_result: row.task_result,
                             task_error: row.task_error,
+                            task_ecotaxa_job_id: row.task_ecotaxa_job_id ?? null,
+                            task_ecotaxa_instance_url: row.task_ecotaxa_instance_url ?? null,
                         })),
                         total: rows[0]?.total_count || 0
                     };
@@ -269,7 +271,7 @@ export class SQLiteTaskDataSource implements TaskDataSource {
         // remove last AND
         placeholders = placeholders.slice(0, -4);
         // form final sql
-        const sql = `SELECT task.*, user.first_name, user.last_name, user.email, task_type.task_type_label, task_status.task_status_label FROM task LEFT JOIN user ON task.task_owner_id = user.user_id LEFT JOIN task_type ON task.task_type_id = task_type.task_type_id LEFT JOIN task_status ON task.task_status_id = task_status.task_status_id  WHERE ` + placeholders + `LIMIT 1;`;
+        const sql = `SELECT task.*, user.first_name, user.last_name, user.email, task_type.task_type_label, task_status.task_status_label, ecotaxa_instance.ecotaxa_instance_url AS task_ecotaxa_instance_url FROM task LEFT JOIN user ON task.task_owner_id = user.user_id LEFT JOIN task_type ON task.task_type_id = task_type.task_type_id LEFT JOIN task_status ON task.task_status_id = task_status.task_status_id LEFT JOIN ecotaxa_instance ON task.task_ecotaxa_instance_id = ecotaxa_instance.ecotaxa_instance_id  WHERE ` + placeholders + `LIMIT 1;`;
         return await new Promise((resolve, reject) => {
             this.db.get(sql, params, (err, row) => {
                 if (err) {
@@ -299,6 +301,8 @@ export class SQLiteTaskDataSource implements TaskDataSource {
                             task_params: row.task_params,
                             task_result: row.task_result,
                             task_error: row.task_error,
+                            task_ecotaxa_job_id: row.task_ecotaxa_job_id ?? null,
+                            task_ecotaxa_instance_url: row.task_ecotaxa_instance_url ?? null,
                         };
                         resolve(result);
                     }
