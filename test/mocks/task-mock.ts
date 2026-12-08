@@ -10,6 +10,7 @@ import { SearchTasksUseCase } from "../../src/domain/interfaces/use-cases/task/s
 import { StreamZipFileUseCase } from "../../src/domain/interfaces/use-cases/task/stream-zip-file";
 import { GetLogFileTaskUseCase } from "../../src/domain/interfaces/use-cases/task/get-log-file-task";
 import { CancelTaskUseCase } from "../../src/domain/interfaces/use-cases/task/cancel-task";
+import { RelaunchImportWithoutFailedSamplesUseCase } from "../../src/domain/interfaces/use-cases/sample/relaunch-import-without-failed-samples";
 
 export class MockTaskRepository implements TaskRepository {
     getOneTask(): Promise<TaskResponseModel | null> {
@@ -87,6 +88,9 @@ export class MockTaskRepository implements TaskRepository {
     updateTaskResult(): Promise<void> {
         throw new Error("Method not implemented for updateTaskResult");
     }
+    mergeTaskParams(): Promise<void> {
+        throw new Error("Method not implemented for mergeTaskParams");
+    }
     detachTaskFromProject(): Promise<void> {
         throw new Error("Method not implemented for detachTaskFromProject");
     }
@@ -144,5 +148,10 @@ export class MockSearchTaskUseCase implements SearchTasksUseCase {
 export class MockCancelTaskUseCase implements CancelTaskUseCase {
     execute(): Promise<PublicTaskResponseModel> {
         throw new Error("Method not implemented for CancelTaskUseCase");
+    }
+}
+export class MockRelaunchImportWithoutFailedSamplesUseCase implements RelaunchImportWithoutFailedSamplesUseCase {
+    execute(): Promise<PublicTaskResponseModel> {
+        throw new Error("Method not implemented for RelaunchImportWithoutFailedSamplesUseCase");
     }
 }

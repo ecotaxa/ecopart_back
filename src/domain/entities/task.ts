@@ -144,7 +144,8 @@ export interface PrivateTaskUpdateModel {
     task_owner?: string;
     // null detaches the task from its project (see TaskRepository.detachTaskFromProject)
     task_project_id?: number | null;
-    task_params?: object;
+    // JSON text, as stored (see TaskRepository.mergeTaskParams)
+    task_params?: string;
     task_creation_utc_date_time?: string;
     task_start_utc_date_time?: string;
     task_end_utc_date_time?: string;

@@ -554,7 +554,8 @@ describe("Delete Sample Use Case", () => {
                 jest.spyOn(mockTaskRepository, "finishTask");
                 jest.spyOn(mockSampleRepository, "deleteSamplesFromImportFolder");
                 jest.spyOn(mockTaskRepository, "getTask");
-                jest.spyOn(mockTaskRepository, "logMessage");
+                jest.spyOn(mockTaskRepository, "logMessage").mockResolvedValue();
+                jest.spyOn(mockTaskRepository, "mergeTaskParams").mockResolvedValue();
                 //jest.spyOn(mockTaskRepository, "failedTask");
 
                 await (is as any).startImportTask(TaskResponseModel_1, ["sample1", "sample2"], "UVP5HD", projectResponseModel, current_user.user_id)
@@ -573,7 +574,10 @@ describe("Delete Sample Use Case", () => {
                 expect(mockTaskRepository.finishTask).toBeCalledTimes(0);
                 expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledTimes(0);
                 expect(mockTaskRepository.getTask).toBeCalledTimes(0);
-                expect(mockTaskRepository.logMessage).toBeCalledTimes(0);
+                // Recorded for a relaunch without them, before the task ends ERROR
+                expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["sample1", "sample2"] });
+                expect((mockTaskRepository.mergeTaskParams as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((mockTaskRepository.failedTask as jest.Mock).mock.invocationCallOrder[0]);
+                expect(mockTaskRepository.logMessage).toBeCalledWith(TaskResponseModel_1.task_log_file_path, "Task failed because of 2 of its 2 sample(s), it can be relaunched without them : sample1, sample2");
             });
             test("should throw an error if SamplesAre not BothInHeadersAndInRawData", async () => {
                 const current_user: UserUpdateModel = {
@@ -605,7 +609,8 @@ describe("Delete Sample Use Case", () => {
                 jest.spyOn(mockTaskRepository, "finishTask");
                 jest.spyOn(mockSampleRepository, "deleteSamplesFromImportFolder");
                 jest.spyOn(mockTaskRepository, "getTask");
-                jest.spyOn(mockTaskRepository, "logMessage");
+                jest.spyOn(mockTaskRepository, "logMessage").mockResolvedValue();
+                jest.spyOn(mockTaskRepository, "mergeTaskParams").mockResolvedValue();
                 //jest.spyOn(mockTaskRepository, "failedTask");
 
                 await (is as any).startImportTask(TaskResponseModel_1, ["sample1", "sample2"], "UVP5HD", projectResponseModel, current_user.user_id)
@@ -626,7 +631,10 @@ describe("Delete Sample Use Case", () => {
                 expect(mockTaskRepository.finishTask).toBeCalledTimes(0);
                 expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledTimes(0);
                 expect(mockTaskRepository.getTask).toBeCalledTimes(0);
-                expect(mockTaskRepository.logMessage).toBeCalledTimes(0);
+                // Recorded for a relaunch without them, before the task ends ERROR
+                expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["sample1", "sample2"] });
+                expect((mockTaskRepository.mergeTaskParams as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((mockTaskRepository.failedTask as jest.Mock).mock.invocationCallOrder[0]);
+                expect(mockTaskRepository.logMessage).toBeCalledWith(TaskResponseModel_1.task_log_file_path, "Task failed because of 2 of its 2 sample(s), it can be relaunched without them : sample1, sample2");
             });
             test("should throw an error if unknown instrument model", async () => {
                 const current_user: UserUpdateModel = {
@@ -1430,5 +1438,113 @@ describe("particle statistics at import", () => {
         expect(mockSampleRepository.createManySamples).toBeCalledTimes(0);
         expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledWith(expect.any(String), samples);
         expect(mockTaskRepository.failedTask).toBeCalledWith(TaskResponseModel_1.task_id, cancelled);
+    });
+});
+
+describe("failed samples, recorded for a relaunch without them", () => {
+    const header = (sample_name: string, qc_lvl1 = true, qc_lvl1_comment = "no") => ({ ...listImportableSamplesResult[0], sample_name, qc_lvl1, qc_lvl1_comment });
+    const failure = () => (mockTaskRepository.failedTask as jest.Mock).mock.calls[0][1];
+
+    beforeEach(() => {
+        jest.spyOn(mockTaskRepository, "startTask").mockResolvedValue();
+        jest.spyOn(mockSampleRepository, "ensureFolderExists").mockResolvedValue();
+        jest.spyOn(mockTaskRepository, "updateTaskProgress").mockResolvedValue();
+        jest.spyOn(mockTaskRepository, "logMessage").mockResolvedValue();
+        jest.spyOn(mockTaskRepository, "mergeTaskParams").mockResolvedValue();
+        jest.spyOn(mockTaskRepository, "failedTask").mockResolvedValue();
+        jest.spyOn(mockTaskRepository, "finishTask").mockResolvedValue();
+        jest.spyOn(mockSampleRepository, "deleteSamplesFromImportFolder").mockResolvedValue([]);
+        jest.spyOn(mockSampleRepository, "UVP5copySamplesToImportFolder").mockResolvedValue();
+        jest.spyOn(mockSampleRepository, "createManySamples").mockResolvedValue([1, 2]);
+    });
+
+    test("the task keeps the validated samples, and the task it relaunches : ok", async () => {
+        jest.spyOn(mockUserRepository, "ensureUserCanBeUsed").mockResolvedValue();
+        jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(true);
+        jest.spyOn(mockPrivilegeRepository, "isGranted").mockResolvedValue(false);
+        jest.spyOn(mockProjectRepository, "getProject").mockResolvedValue(projectResponseModel);
+        jest.spyOn(mockTaskRepository, "createTask").mockResolvedValue(1);
+        jest.spyOn(mockTaskRepository, "getOneTask").mockResolvedValue(TaskResponseModel_1);
+        jest.spyOn(importSamplesUseCase as any, "startImportTask").mockResolvedValue(undefined);
+
+        await importSamplesUseCase.execute({ user_id: 1 }, 1, ["a", "b"], ["a"], 12);
+        await importSamplesUseCase.execute({ user_id: 1 }, 1, ["a", "b"]);
+
+        const params = (mockTaskRepository.createTask as jest.Mock).mock.calls.map(([task]) => task.task_params);
+        expect(params).toEqual([
+            { samples: ["a", "b"], validated_samples: ["a"], relaunch_of_task_id: 12 },
+            { samples: ["a", "b"], validated_samples: [] },
+        ]);
+    });
+
+    test("step 1/4 runs every check, each on the samples the previous ones accepted, and reports all the refused samples : ko", async () => {
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue([header("qc_ko", false, "no .bru"), header("no_work"), header("no_pressure"), header("ok")]);
+        jest.spyOn(mockSampleRepository, "explainNotImportableSamples").mockResolvedValue(new Map([["absent", "not listed in the meta header file"]]));
+        jest.spyOn(mockSampleRepository, "checkUvp5WorkFiles").mockImplementation(async (_root, sample_name) => ({ work_source: `work/${sample_name}.tar.zst`, files_count: 3, missing: sample_name === "no_work" ? ["HDR file"] : [] }));
+        jest.spyOn(mockSampleRepository, "getSourceMaxPressure").mockImplementation(async (_root, sample_name) => sample_name === "no_pressure" ? null : 150);
+
+        await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["absent", "qc_ko", "no_work", "no_pressure", "ok"], "UVP5HD", projectResponseModel, { user_id: 1 });
+
+        expect(failure().message).toBe("Samples not importable: absent (not listed in the meta header file)."
+            + " Samples failed QC level 1 (source data missing): qc_ko (no .bru)."
+            + " Samples with missing work files: no_work (work/no_work.tar.zst (3 files) has no HDR file). Only the work entry of each sample is read: add the files there, then relaunch the import."
+            + " Depth profiles without any readable pressure: no_pressure. Check the pressure column of their particle file (UVP6 particules.csv, UVP5 datfile), or declare them as time series.");
+        expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["absent", "qc_ko", "no_work", "no_pressure"] });
+        // A refused sample is not checked again by the next checks
+        expect((mockSampleRepository.checkUvp5WorkFiles as jest.Mock).mock.calls.map(([, name]) => name)).toEqual(["no_work", "no_pressure", "ok"]);
+        expect((mockSampleRepository.getSourceMaxPressure as jest.Mock).mock.calls.map(([, name]) => name)).toEqual(["no_pressure", "ok"]);
+        expect(mockSampleRepository.UVP5copySamplesToImportFolder).toBeCalledTimes(0);
+    });
+
+    test("the samples whose metadata cannot be read are all reported, their copies removed : ko", async () => {
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue(listImportableSamplesResult);
+        jest.spyOn(mockSampleRepository, "formatSampleToImport").mockImplementation(async (base) => {
+            throw new Error(base.sample_name === "perle3_001" ? "Undefined sample type" : "No meta header entry found for sample Mooring_0N_23W_201910_850m");
+        });
+        jest.spyOn(mockSampleRepository, "generateUvp5Pivot");
+
+        await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["perle3_001", "Mooring_0N_23W_201910_850m"], "UVP5HD", projectResponseModel, { user_id: 1 });
+
+        expect(failure().message).toBe("Cannot read the metadata of sample perle3_001: Undefined sample type."
+            + " Cannot read the metadata of sample Mooring_0N_23W_201910_850m: No meta header entry found for sample Mooring_0N_23W_201910_850m.");
+        expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["perle3_001", "Mooring_0N_23W_201910_850m"] });
+        expect(mockSampleRepository.generateUvp5Pivot).toBeCalledTimes(0);
+        expect(mockSampleRepository.deleteSamplesFromImportFolder).toBeCalledTimes(1);
+        expect(mockSampleRepository.createManySamples).toBeCalledTimes(0);
+    });
+
+    test("a UVP5 pivot that cannot be built is the failure of its sample : ko", async () => {
+        const pivotError = new Error("Cannot build the UVP5 pivot of sample perle3_001: no frame lies inside [firstimage, endimg]");
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue(listImportableSamplesResult);
+        jest.spyOn(mockSampleRepository, "formatSampleToImport").mockImplementation(async (base) => ({ ...sampleRequestCreationModel_1, sample_name: base.sample_name as string }));
+        jest.spyOn(mockSampleRepository, "generateUvp5Pivot").mockRejectedValue(pivotError);
+
+        await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["perle3_001", "Mooring_0N_23W_201910_850m"], "UVP5HD", projectResponseModel, { user_id: 1 });
+
+        expect(failure().message).toBe(pivotError.message);
+        expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["perle3_001"] });
+        expect(mockTaskRepository.logMessage).toBeCalledWith(TaskResponseModel_1.task_log_file_path, "Task failed because of 1 of its 2 sample(s), it can be relaunched without them : perle3_001");
+    });
+
+    test("a copy failure is not put down to a sample : ko", async () => {
+        const copyError = new Error("ENOSPC: no space left on device");
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue(listImportableSamplesResult);
+        jest.spyOn(mockSampleRepository, "UVP5copySamplesToImportFolder").mockRejectedValue(copyError);
+
+        await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["perle3_001", "Mooring_0N_23W_201910_850m"], "UVP5HD", projectResponseModel, { user_id: 1 });
+
+        expect(mockTaskRepository.failedTask).toBeCalledWith(TaskResponseModel_1.task_id, copyError);
+        expect(mockTaskRepository.mergeTaskParams).toBeCalledTimes(0);
+    });
+
+    test("a failure to record the failed samples still fails the task : ko", async () => {
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue([]);
+        jest.spyOn(mockSampleRepository, "explainNotImportableSamples").mockResolvedValue(new Map([["perle3_001", "already imported in this project"]]));
+        jest.spyOn(mockTaskRepository, "mergeTaskParams").mockRejectedValue(new Error("SQLITE_BUSY"));
+        jest.spyOn(console, "log").mockImplementation(() => undefined);
+
+        await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["perle3_001"], "UVP5HD", projectResponseModel, { user_id: 1 });
+
+        expect(failure().message).toBe("Samples not importable: perle3_001 (already imported in this project)");
     });
 });

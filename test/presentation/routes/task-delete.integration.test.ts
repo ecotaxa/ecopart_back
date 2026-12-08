@@ -19,7 +19,7 @@ import { MiddlewareAuth } from '../../../src/presentation/interfaces/middleware/
 import TaskRouter from '../../../src/presentation/routers/tasks-router'
 import { MockUserRepository } from '../../mocks/user-mock'
 import { MockPrivilegeRepository } from '../../mocks/privilege-mock'
-import { MockGetOneTaskUseCase, MockGetLogFileTask, MockStreamZipFileUseCase, MockSearchTasksUseCase, MockCancelTaskUseCase } from '../../mocks/task-mock'
+import { MockGetOneTaskUseCase, MockGetLogFileTask, MockStreamZipFileUseCase, MockSearchTasksUseCase, MockCancelTaskUseCase, MockRelaunchImportWithoutFailedSamplesUseCase } from '../../mocks/task-mock'
 
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..')
 
@@ -84,7 +84,7 @@ describe('DELETE /tasks/:task_id (integration)', () => {
         app.use(express.json())
         app.use('/tasks', TaskRouter(auth, { rulesGetTasks: [], rulesGetTaskLog: [] },
             new DeleteTask(userRepo, taskRepo, new MockPrivilegeRepository()),
-            new MockGetOneTaskUseCase(), new MockGetLogFileTask(), new MockStreamZipFileUseCase(), new MockSearchTasksUseCase(), new MockCancelTaskUseCase(), 30))
+            new MockGetOneTaskUseCase(), new MockGetLogFileTask(), new MockStreamZipFileUseCase(), new MockSearchTasksUseCase(), new MockCancelTaskUseCase(), new MockRelaunchImportWithoutFailedSamplesUseCase(), 30))
     })
 
     afterEach(async () => {

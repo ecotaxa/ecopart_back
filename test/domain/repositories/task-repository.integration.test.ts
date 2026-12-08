@@ -510,6 +510,22 @@ describe('task repository (integration)', () => {
         })
     })
 
+    describe('mergeTaskParams', () => {
+        test('adds the parameters to the stored ones and replaces those of the same name', async () => {
+            const task_id = await taskRepo.createTask({ task_type: TaskType.Import, task_status: TasksStatus.Pending, task_owner_id: owner_id, task_project_id: project_1, task_params: { samples: ['a', 'b'], validated_samples: [] } })
+
+            await taskRepo.mergeTaskParams(task_id, { failed_samples: ['a'] })
+            await taskRepo.mergeTaskParams(task_id, { failed_samples: ['b'], relaunched_as_task_id: 12 })
+
+            const stored = (await taskRepo.getOneTask({ task_id }))?.task_params as unknown as string
+            expect(JSON.parse(stored)).toEqual({ samples: ['a', 'b'], validated_samples: [], failed_samples: ['b'], relaunched_as_task_id: 12 })
+        })
+
+        test('an unknown task is refused', async () => {
+            await expect(taskRepo.mergeTaskParams(999, { failed_samples: [] })).rejects.toThrow('Task not found')
+        })
+    })
+
     describe('log read from an offset', () => {
         test('returns the complete lines written from the offset, whatever their characters', async () => {
             const task_id = await newTask()

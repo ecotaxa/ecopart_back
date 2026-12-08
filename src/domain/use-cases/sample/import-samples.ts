@@ -12,9 +12,11 @@ import { ProjectResponseModel } from "../../entities/project";
 import { PublicTaskRequestCreationModel, PublicTaskResponseModel, TaskResponseModel, TasksStatus, TaskType } from "../../entities/task";
 import path from "path";
 import { describeUvp5PivotReport } from "../../utils/uvp5-pivot-converter";
+import { Uvp5PivotReport } from "../../entities/pivot";
 import { cleanupLogPrefix } from "../../utils/task-cleanup";
 import { binnedSampleSettingsOf } from "../export/binned-settings";
 import { computeParticleStats, describeParticleStats, NO_PARTICLE_STATS } from "./particle-stats";
+import { FailedSamplesError, refusedSamplesError, SamplesRefusal } from "./import-failed-samples";
 
 export class ImportSamples implements ImportSamplesUseCase {
     sampleRepository: SampleRepository
@@ -33,7 +35,7 @@ export class ImportSamples implements ImportSamplesUseCase {
         this.DATA_STORAGE_FS_STORAGE = DATA_STORAGE_FS_STORAGE
     }
 
-    async execute(current_user: UserUpdateModel, project_id: number, samples_names_to_import: string[], validated_samples: string[] = []): Promise<PublicTaskResponseModel> {
+    async execute(current_user: UserUpdateModel, project_id: number, samples_names_to_import: string[], validated_samples: string[] = [], relaunch_of_task_id?: number): Promise<PublicTaskResponseModel> {
         // Ensure the user is valid and can be used
         await this.userRepository.ensureUserCanBeUsed(current_user.user_id);
 
@@ -51,7 +53,7 @@ export class ImportSamples implements ImportSamplesUseCase {
         const project: ProjectResponseModel = await this.getProjectIfExist(project_id);
 
         // create a task to import samples
-        const task_id = await this.createImportSamplesTask(current_user, project, samples_names_to_import);
+        const task_id = await this.createImportSamplesTask(current_user, project, samples_names_to_import, validated_samples, relaunch_of_task_id);
 
         // get the task
         const task = await this.taskRepository.getOneTask({ task_id: task_id });
@@ -83,13 +85,14 @@ export class ImportSamples implements ImportSamplesUseCase {
         }
     }
 
-    async createImportSamplesTask(current_user: UserUpdateModel, project: ProjectResponseModel, samples: string[]): Promise<number> {
+    // validated_samples is kept for a relaunch without the failed samples, which marks them again
+    async createImportSamplesTask(current_user: UserUpdateModel, project: ProjectResponseModel, samples: string[], validated_samples: string[] = [], relaunch_of_task_id?: number): Promise<number> {
         const task: PublicTaskRequestCreationModel = {
             task_type: TaskType.Import,
             task_status: TasksStatus.Pending,
             task_owner_id: current_user.user_id,
             task_project_id: project.project_id,
-            task_params: { samples: samples }
+            task_params: { samples, validated_samples, ...(relaunch_of_task_id !== undefined ? { relaunch_of_task_id } : {}) }
         }
         return await this.taskRepository.createTask(task);
     }
@@ -137,6 +140,7 @@ export class ImportSamples implements ImportSamplesUseCase {
             // 2/4 Copy source files to hiden project folder 
             await this.copySourcesToProjectFolder(task_id, log, samples_names_to_import, instrument_model, project);
         } catch (error) {
+            await this.recordFailedSamples(task, log, samples_names_to_import, error);
             await this.taskRepository.failedTask(task_id, error);
             return;
         }
@@ -159,17 +163,42 @@ export class ImportSamples implements ImportSamplesUseCase {
             await this.taskRepository.finishTask({ task_id: task_id });
         } catch (error) {
             await this.deleteSourcesFromProjectFolder(task, samples_names_to_import, project, error);
+            await this.recordFailedSamples(task, log, samples_names_to_import, error);
             await this.taskRepository.failedTask(task_id, error);
         }
     }
+
+    // Recorded before the task ends ERROR: the task page stops reading a task once it has ended. Never
+    // throws, the task must still reach its final status.
+    private async recordFailedSamples(task: TaskResponseModel, log: TaskLogger, samples_names_to_import: string[], error: unknown): Promise<void> {
+        if (!(error instanceof FailedSamplesError)) return;
+        try {
+            await this.taskRepository.mergeTaskParams(task.task_id, { failed_samples: error.failed_samples });
+            await log(`Task failed because of ${error.failed_samples.length} of its ${samples_names_to_import.length} sample(s), it can be relaunched without them : ${error.failed_samples.join(", ")}`);
+        } catch (record_error) {
+            console.log(new Date().toISOString(), `Import task ${task.task_id} could not record its failed samples`, record_error);
+        }
+    }
+
+    // Every check runs, each on the samples the previous ones accepted, so that all the refused samples are
+    // reported at once: the task can then be relaunched without them in one go.
     async ensureSamplesAreImportables(samples: PublicHeaderSampleResponseModel[], samples_names_to_import: string[], task_id: number, log: TaskLogger, project: ProjectResponseModel) {
         await this.taskRepository.updateTaskProgress({ task_id: task_id }, 10, "Step 1/4 sample validation : start");
-        await this.ensureSamplesAreBothInHeadersAndInDataFolder(samples, samples_names_to_import, project);
-        this.ensureSamplesPassQcLvl1(samples, samples_names_to_import);
+        const refusals: SamplesRefusal[] = [];
+        let accepted = samples_names_to_import;
+        const refuse = (refusal: SamplesRefusal | null) => {
+            if (refusal === null) return;
+            refusals.push(refusal);
+            const refused = new Set(refusal.samples);
+            accepted = accepted.filter(name => !refused.has(name));
+        };
+        refuse(await this.findSamplesMissingFromHeadersOrDataFolder(samples, accepted, project));
+        refuse(this.findSamplesFailingQcLvl1(samples, accepted));
         await log(`Step 1/4 sample validation : ${samples_names_to_import.length} sample(s) to import out of ${samples.length} importable`);
-        await this.ensureWorkFilesArePresent(task_id, log, project, samples_names_to_import);
-        await this.ensureUvp6MetadataIniIsComplete(task_id, log, project, samples_names_to_import);
-        await this.ensureDepthProfilesHavePressure(project, samples_names_to_import);
+        refuse(await this.findSamplesWithMissingWorkFiles(task_id, log, project, accepted));
+        refuse(await this.findIncompleteUvp6MetadataIni(task_id, log, project, accepted));
+        refuse(await this.findDepthProfilesWithoutPressure(project, accepted));
+        if (refusals.length > 0) throw refusedSamplesError(refusals);
         //TODO LATER add more validation
         const samples_by_name = new Map(samples.map(sample => [sample.sample_name, sample]));
         for (const sample_name of samples_names_to_import) {
@@ -181,34 +210,39 @@ export class ImportSamples implements ImportSamplesUseCase {
 
     }
 
-    async ensureSamplesAreBothInHeadersAndInDataFolder(samples: PublicHeaderSampleResponseModel[], samples_names_to_import: string[], project: ProjectResponseModel) {
+    async findSamplesMissingFromHeadersOrDataFolder(samples: PublicHeaderSampleResponseModel[], samples_names_to_import: string[], project: ProjectResponseModel): Promise<SamplesRefusal | null> {
         const samples_names_set = new Set(samples.map(sample => sample.sample_name));
 
         const missing_samples = samples_names_to_import.filter(sample_id => !samples_names_set.has(sample_id));
+        if (missing_samples.length === 0) return null;
 
-        if (missing_samples.length > 0) {
-            const dest_folder = path.join(this.DATA_STORAGE_FS_STORAGE, `${project.project_id}`);
-            const reasons = await this.sampleRepository.explainNotImportableSamples(project.root_folder_path, dest_folder, project.project_id, missing_samples);
-            throw new Error("Samples not importable: " + missing_samples.map(name => `${name} (${reasons.get(name)})`).join(", "));
-        }
+        const dest_folder = path.join(this.DATA_STORAGE_FS_STORAGE, `${project.project_id}`);
+        const reasons = await this.sampleRepository.explainNotImportableSamples(project.root_folder_path, dest_folder, project.project_id, missing_samples);
+        return {
+            message: "Samples not importable: " + missing_samples.map(name => `${name} (${reasons.get(name)})`).join(", "),
+            samples: missing_samples,
+        };
     }
 
-    ensureSamplesPassQcLvl1(samples: PublicHeaderSampleResponseModel[], samples_names_to_import: string[]) {
+    findSamplesFailingQcLvl1(samples: PublicHeaderSampleResponseModel[], samples_names_to_import: string[]): SamplesRefusal | null {
         const samples_by_name = new Map(samples.map(sample => [sample.sample_name, sample]));
         const failing_samples = samples_names_to_import
             .map(name => samples_by_name.get(name))
             .filter((sample): sample is PublicHeaderSampleResponseModel => sample !== undefined && !sample.qc_lvl1);
-        if (failing_samples.length > 0) {
-            throw new Error("Samples failed QC level 1 (source data missing): " + failing_samples.map(sample => `${sample.sample_name} (${sample.qc_lvl1_comment})`).join(", "));
-        }
+        if (failing_samples.length === 0) return null;
+        return {
+            message: "Samples failed QC level 1 (source data missing): " + failing_samples.map(sample => `${sample.sample_name} (${sample.qc_lvl1_comment})`).join(", "),
+            samples: failing_samples.map(sample => sample.sample_name),
+        };
     }
 
     // UVP5: steps 3/4 and the pivot read the datfile, HDR*.txt and the .bru from the copy of the work
     // entry, and the copy of a tar.zst takes hours on a long deployment: they are looked for first,
     // in every sample, so that all the incomplete samples are reported at once.
-    async ensureWorkFilesArePresent(task_id: number, log: TaskLogger, project: ProjectResponseModel, samples_names_to_import: string[]): Promise<void> {
-        if (!project.instrument_model.startsWith('UVP5')) return;
+    async findSamplesWithMissingWorkFiles(task_id: number, log: TaskLogger, project: ProjectResponseModel, samples_names_to_import: string[]): Promise<SamplesRefusal | null> {
+        if (!project.instrument_model.startsWith('UVP5')) return null;
         const incomplete: string[] = [];
+        const incomplete_names: string[] = [];
         for (const sample_name of samples_names_to_import) {
             await this.taskRepository.throwIfCancelled(task_id);
             let reason: string | null;
@@ -221,34 +255,42 @@ export class ImportSamples implements ImportSamplesUseCase {
                 reason = `its work entry cannot be read: ${(error as Error).message}`;
                 await log(`Step 1/4 sample validation : ${sample_name} : ${reason}`);
             }
-            if (reason !== null) incomplete.push(`${sample_name} (${reason})`);
+            if (reason === null) continue;
+            incomplete.push(`${sample_name} (${reason})`);
+            incomplete_names.push(sample_name);
         }
-        if (incomplete.length > 0) {
-            throw new Error("Samples with missing work files: " + incomplete.join(", ") + ". Only the work entry of each sample is read: add the files there, then relaunch the import.");
-        }
+        if (incomplete.length === 0) return null;
+        return {
+            message: "Samples with missing work files: " + incomplete.join(", ") + ". Only the work entry of each sample is read: add the files there, then relaunch the import.",
+            samples: incomplete_names,
+        };
     }
 
     // UVP6: a blank calibration, acquisition setting, sample type or position in `metadata.ini` would
     // only fail at step 4/4, after the copy, or be stored as a value nobody measured: every sample
     // is checked first, so that all the incomplete ones are reported at once.
-    async ensureUvp6MetadataIniIsComplete(task_id: number, log: TaskLogger, project: ProjectResponseModel, samples_names_to_import: string[]): Promise<void> {
-        if (!project.instrument_model.startsWith('UVP6')) return;
+    async findIncompleteUvp6MetadataIni(task_id: number, log: TaskLogger, project: ProjectResponseModel, samples_names_to_import: string[]): Promise<SamplesRefusal | null> {
+        if (!project.instrument_model.startsWith('UVP6')) return null;
         const incomplete: string[] = [];
+        const incomplete_names: string[] = [];
         for (const sample_name of samples_names_to_import) {
             await this.taskRepository.throwIfCancelled(task_id);
             const problems = await this.sampleRepository.checkUvp6SourceMetadataIni(project.root_folder_path, sample_name);
             if (problems.length === 0) continue;
             await log(`Step 1/4 sample validation : ${sample_name} : metadata.ini incomplete, ${problems.join(", ")}`);
             incomplete.push(`${sample_name} (${problems.join(", ")})`);
+            incomplete_names.push(sample_name);
         }
-        if (incomplete.length > 0) {
-            throw new Error("Samples with an incomplete metadata.ini: " + incomplete.join(", ") + ". Fill the values in the metadata.ini of their _Particule.zip, then relaunch the import.");
-        }
+        if (incomplete.length === 0) return null;
+        return {
+            message: "Samples with an incomplete metadata.ini: " + incomplete.join(", ") + ". Fill the values in the metadata.ini of their _Particule.zip, then relaunch the import.",
+            samples: incomplete_names,
+        };
     }
 
     // A particle file without any readable pressure gives a NULL max_pressure. A time series is
     // still placed by its time, a depth profile cannot be placed at all: refuse it before the copy.
-    async ensureDepthProfilesHavePressure(project: ProjectResponseModel, samples_names_to_import: string[]): Promise<void> {
+    async findDepthProfilesWithoutPressure(project: ProjectResponseModel, samples_names_to_import: string[]): Promise<SamplesRefusal | null> {
         const without_pressure: string[] = [];
         for (const sample_name of samples_names_to_import) {
             const { sample_type_label } = await this.sampleRepository.getSourceFilterMetadata(project.root_folder_path, sample_name, project.instrument_model);
@@ -256,9 +298,11 @@ export class ImportSamples implements ImportSamplesUseCase {
             const max_pressure = await this.sampleRepository.getSourceMaxPressure(project.root_folder_path, sample_name, project.instrument_model);
             if (max_pressure === null) without_pressure.push(sample_name);
         }
-        if (without_pressure.length > 0) {
-            throw new Error("Depth profiles without any readable pressure: " + without_pressure.join(", ") + ". Check the pressure column of their particle file (UVP6 particules.csv, UVP5 datfile), or declare them as time series.");
-        }
+        if (without_pressure.length === 0) return null;
+        return {
+            message: "Depth profiles without any readable pressure: " + without_pressure.join(", ") + ". Check the pressure column of their particle file (UVP6 particules.csv, UVP5 datfile), or declare them as time series.",
+            samples: without_pressure,
+        };
     }
 
     async copySourcesToProjectFolder(task_id: number, log: TaskLogger, samples_names_to_import: string[], instrument_model: string, project: ProjectResponseModel) {
@@ -318,12 +362,21 @@ export class ImportSamples implements ImportSamplesUseCase {
         }
         for (const [i, sample] of formated_samples.entries()) {
             await this.taskRepository.throwIfCancelled(task_id);
-            const report = await this.sampleRepository.generateUvp5Pivot(project.project_id, sample, project.instrument_model, project.root_folder_path);
+            const report = await this.generateUvp5Pivot(project, sample);
             const progress = 55 + Math.round(((i + 1) / formated_samples.length) * 15);
             await this.taskRepository.updateTaskProgress({ task_id: task_id }, progress, "Step 3/4 pivot construction : " + describeUvp5PivotReport(report));
         }
         await this.taskRepository.updateTaskProgress({ task_id: task_id }, 70, "Step 3/4 pivot construction : done");
         return formated_samples;
+    }
+
+    // A conversion failure comes from the files of the sample: the import can be relaunched without it.
+    private async generateUvp5Pivot(project: ProjectResponseModel, sample: SampleRequestCreationModel): Promise<Uvp5PivotReport> {
+        try {
+            return await this.sampleRepository.generateUvp5Pivot(project.project_id, sample, project.instrument_model, project.root_folder_path);
+        } catch (error) {
+            throw new FailedSamplesError((error as Error).message, [sample.sample_name]);
+        }
     }
 
     // Particle statistics of every sample, read from its pivot (built above, or the UVP6 particules.zip
@@ -369,13 +422,20 @@ export class ImportSamples implements ImportSamplesUseCase {
         // is always 0 on UVP5 samples by design (not a TODO).
         const fs_storage_project_folder = path.join(this.DATA_STORAGE_FS_STORAGE, `${project.project_id}`);
         const is_uvp6 = project.instrument_model.startsWith('UVP6');
-        return await Promise.all(
+        // Every sample is read even once one fails, so that all the samples whose metadata cannot be read
+        // are reported at once.
+        const results = await Promise.allSettled(
             samples_names_to_import.map(async (sample_name) => {
-                const sample = await this.sampleRepository.formatSampleToImport(
-                    { ...base_sample, sample_name: sample_name },
-                    project.instrument_model,
-                    project.root_folder_path
-                );
+                let sample: SampleRequestCreationModel;
+                try {
+                    sample = await this.sampleRepository.formatSampleToImport(
+                        { ...base_sample, sample_name: sample_name },
+                        project.instrument_model,
+                        project.root_folder_path
+                    );
+                } catch (error) {
+                    throw new FailedSamplesError(`Cannot read the metadata of sample ${sample_name}: ${(error as Error).message}`, [sample_name]);
+                }
                 sample.nb_vignettes = vignette_count_map.get(sample_name) ?? 0;
                 if (is_uvp6) {
                     try {
@@ -391,6 +451,14 @@ export class ImportSamples implements ImportSamplesUseCase {
                 return sample;
             })
         );
+        const errors = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map(result => result.reason);
+        // An error that does not come from the metadata of a sample is reported alone, as it is
+        const other_error = errors.find(error => !(error instanceof FailedSamplesError));
+        if (other_error !== undefined) throw other_error;
+        if (errors.length > 0) {
+            throw refusedSamplesError((errors as FailedSamplesError[]).map(error => ({ message: error.message, samples: error.failed_samples })));
+        }
+        return results.map(result => (result as PromiseFulfilledResult<SampleRequestCreationModel>).value);
     }
 
     async importSamples(task_id: number, log: TaskLogger, project: ProjectResponseModel, current_user_id: number, samples_names_to_import: string[], formated_samples: SampleRequestCreationModel[], validated_samples: string[] = []): Promise<number[]> {

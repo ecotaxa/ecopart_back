@@ -11,6 +11,7 @@ import { DEFAULT_TASK_LOG_RETENTION_DAYS, EXPORT_TASK_TYPES, TASK_CANCELLED_MESS
 import { UserRequestModel } from "../entities/user";
 // import { PreparedSearchOptions, SearchResult } from "../entities/search";
 import { TaskEndListener, TaskRepository } from "../interfaces/repositories/task-repository";
+import { taskParamsOf } from "../utils/task-params";
 import path from "path";
 import fs from "fs/promises";
 
@@ -830,6 +831,11 @@ export class TaskRepositoryImpl implements TaskRepository {
         await this.taskDataSource.updateOne({
             task_id: task_to_update.task_id, task_result: this.withoutServerRoot(task_result)
         })
+    }
+
+    async mergeTaskParams(task_id: number, params: Record<string, unknown>): Promise<void> {
+        const task = await this.ensureTaskExists(task_id);
+        await this.taskDataSource.updateOne({ task_id: task.task_id, task_params: JSON.stringify({ ...taskParamsOf(task), ...params }) });
     }
 
     // The task rows of a project go with it (ON DELETE CASCADE): the task that deletes a project is

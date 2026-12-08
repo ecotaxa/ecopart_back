@@ -227,7 +227,10 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   pre-check done **before** any copy and a per-sample reason when a sample is refused; 2 copy of
   the sample folders into `DATA_STORAGE_FS_STORAGE`; 3 pivot + particle stats; 4 DB rows. Then,
   separately, CTD import and EcoTaxa import (files uploaded to the generic account's EcoTaxa file
-  space, job polled).
+  space, job polled). Step 1 runs every check before failing, and a failure attributed to samples
+  (a `FailedSamplesError`: step 1 refusals, unreadable metadata or UVP5 pivot at step 3) records
+  them in `task_params.failed_samples` before `failedTask`, so that
+  `POST /tasks/:task_id/relaunch_without_failed_samples` can relaunch the others.
 - **Exports**: binned (`POST /exports/binned`, task type `EXPORT`), raw archive (`EXPORT_RAW`),
   project backup (`BACKUP`, `EXPORT_BACKUP`); `format` tsv or parquet for generated tables. The
   raw export returns the files as they were imported: metadata edited in EcoPart is not

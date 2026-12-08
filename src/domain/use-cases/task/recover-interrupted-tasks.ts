@@ -6,6 +6,7 @@ import { TaskRepository } from "../../interfaces/repositories/task-repository";
 import { ProjectRepository } from "../../interfaces/repositories/project-repository";
 import { SampleRepository } from "../../interfaces/repositories/sample-repository";
 import { RecoverInterruptedTasksUseCase } from "../../interfaces/use-cases/task/recover-interrupted-tasks";
+import { taskParamsOf } from "../../utils/task-params";
 
 export { TASK_INTERRUPTED_MESSAGE };
 
@@ -79,7 +80,7 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
     // get ERROR and keep their EcoTaxa job id and imported flag, since the job runs in EcoTaxa and may have ended
     // well. Returns the names of the samples changed.
     private async stopFollowedEcoTaxaImport(task: TaskResponseModel, project_id: number): Promise<string[]> {
-        const sample_names = this.taskParams(task).samples;
+        const sample_names = taskParamsOf(task).samples;
         if (!Array.isArray(sample_names)) return [];
 
         const in_progress: { sample_id: number, sample_name: string }[] = [];
@@ -98,7 +99,7 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
     private async projectsWrittenBy(task: TaskResponseModel): Promise<number[]> {
         if (task.task_project_id) return [task.task_project_id];
         if (task.task_type !== TaskType.Regenerate_Pivot) return [];
-        const project_ids = this.taskParams(task).project_ids;
+        const project_ids = taskParamsOf(task).project_ids;
         if (Array.isArray(project_ids) && project_ids.length > 0) return project_ids.filter(Number.isInteger);
         return (await this.projectRepository.listProjects())
             .filter((project) => project.instrument_model.startsWith("UVP5"))
@@ -109,7 +110,7 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
     // a copied sample is no longer importable. A sample that exists in the database is kept. Returns
     // the removed paths.
     private async removeUncreatedSampleCopies(task: TaskResponseModel, project_id: number): Promise<string[]> {
-        const sample_names = this.taskParams(task).samples;
+        const sample_names = taskParamsOf(task).samples;
         if (!Array.isArray(sample_names)) return [];
 
         const uncreated: string[] = [];
@@ -120,18 +121,5 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
         }
         if (uncreated.length === 0) return [];
         return await this.sampleRepository.deleteSamplesFromImportFolder(path.join(this.DATA_STORAGE_FS_STORAGE, `${project_id}`), uncreated);
-    }
-
-    // task_params is stored as JSON text
-    private taskParams(task: TaskResponseModel): Record<string, unknown> {
-        const params: unknown = task.task_params;
-        if (typeof params === "string") {
-            try {
-                return JSON.parse(params);
-            } catch {
-                return {};
-            }
-        }
-        return (params ?? {}) as Record<string, unknown>;
     }
 }
