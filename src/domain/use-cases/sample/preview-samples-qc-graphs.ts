@@ -9,6 +9,7 @@ import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { PreviewSamplesQcGraphsUseCase } from "../../interfaces/use-cases/sample/preview-samples-qc-graphs";
 import { buildSampleQcGraphs } from "./qc-graphs-builder";
 import { effectiveDepthOffset } from "../../utils/depth-offset";
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../constants/qc-preview";
 
 // Status label for a sample that has not been imported yet (no DB row, no visual_qc_status).
 const NOT_IMPORTED_LABEL = "NOT_IMPORTED";
@@ -33,6 +34,7 @@ export class PreviewSamplesQcGraphs implements PreviewSamplesQcGraphsUseCase {
         await this.ensureUserCanGet(current_user, project_id);
 
         if (!sample_names || sample_names.length === 0) throw new Error("No samples to preview");
+        if (sample_names.length > QC_PREVIEW_MAX_SAMPLES) throw new Error(TOO_MANY_SAMPLES_TO_PREVIEW_ERROR);
 
         const project = await this.projectRepository.getProject({ project_id });
         if (!project) throw new Error("Cannot find project");

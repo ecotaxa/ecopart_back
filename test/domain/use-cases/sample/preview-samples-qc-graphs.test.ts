@@ -9,6 +9,7 @@ import { MockSampleRepository } from "../../../mocks/sample-mock";
 import { MockProjectRepository } from "../../../mocks/project-mock";
 import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
 import { PreviewSamplesQcGraphs } from "../../../../src/domain/use-cases/sample/preview-samples-qc-graphs";
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../../src/domain/constants/qc-preview";
 import { toPerImageColumns } from "../../../../src/domain/utils/per-image-columns";
 
 let mockUserRepository: UserRepository;
@@ -56,6 +57,23 @@ beforeEach(() => {
 });
 
 describe("PreviewSamplesQcGraphs", () => {
+    test("refuses more samples than one page, before reading anything", async () => {
+        const names = Array.from({ length: QC_PREVIEW_MAX_SAMPLES + 1 }, (_, i) => `s${i}`);
+
+        await expect(useCase.execute(current_user, 1, names)).rejects.toThrow(TOO_MANY_SAMPLES_TO_PREVIEW_ERROR);
+        expect(mockSampleRepository.listImportableSamples).not.toBeCalled();
+        expect(mockSampleRepository.getPerImageRecordsFromSource).not.toBeCalled();
+    });
+
+    test("accepts a full page of samples", async () => {
+        const names = Array.from({ length: QC_PREVIEW_MAX_SAMPLES }, (_, i) => `s${i}`);
+        jest.spyOn(mockSampleRepository, "listImportableSamples").mockResolvedValue(names.map((sample_name) => ({ sample_name }) as any));
+
+        const res = await useCase.execute(current_user, 1, names);
+
+        expect(res.map((r) => r.sample_name)).toEqual(names);
+    });
+
     test("builds QC graphs from the source folder for importable samples (sample_id null, NOT_IMPORTED)", async () => {
         const res = await useCase.execute(current_user, 1, ["s1"]);
 
