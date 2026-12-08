@@ -1256,7 +1256,10 @@ export default function ProjectRouter(
      *       1. **Validation** — the sample must appear both in the meta header (chosen as described in
      *          `GET /projects/{project_id}/samples/can_be_imported`) and in the source
      *          data folder, and must pass QC level 1 (its source acquisition files are present). Any sample
-     *          missing, unknown, or failing QC aborts the whole task (nothing is imported). A depth sample must
+     *          missing, unknown, or failing QC aborts the whole task (nothing is imported). Every check runs, so
+     *          that the task error lists all the refused samples; they are kept in the task params as
+     *          `failed_samples`, with those whose metadata or UVP5 pivot cannot be read at the next steps, and
+     *          `POST /tasks/{task_id}/relaunch_without_failed_samples` imports the others. A depth sample must
      *          also have at least one readable pressure in its particle file (UVP6 `particules.csv`, UVP5
      *          datfile); a time sample may have none, its `max_pressure` is then null. `validated_samples`
      *          must be a subset of `samples`, and `samples` must not list a sample twice: both are refused

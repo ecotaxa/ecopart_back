@@ -14,8 +14,9 @@ import { MiddlewareAuth } from "../../../src/presentation/interfaces/middleware/
 import { IMiddlewareTaskValidation } from '../../../src/presentation/interfaces/middleware/task-validation'
 
 import { Request, Response, NextFunction } from "express";
-import { MockDeleteTaskUseCase, MockGetOneTaskUseCase, MockSearchTasksUseCase, MockStreamZipFileUseCase, MockGetLogFileTask, MockCancelTaskUseCase } from "../../mocks/task-mock";
+import { MockDeleteTaskUseCase, MockGetOneTaskUseCase, MockSearchTasksUseCase, MockStreamZipFileUseCase, MockGetLogFileTask, MockCancelTaskUseCase, MockRelaunchImportWithoutFailedSamplesUseCase } from "../../mocks/task-mock";
 import { CancelTaskUseCase } from "../../../src/domain/interfaces/use-cases/task/cancel-task";
+import { RelaunchImportWithoutFailedSamplesUseCase } from "../../../src/domain/interfaces/use-cases/sample/relaunch-import-without-failed-samples";
 import { GetLogFileTaskUseCase } from "../../../src/domain/interfaces/use-cases/task/get-log-file-task";
 import { SearchTasksResult } from "../../entities/task";
 
@@ -62,6 +63,7 @@ describe('TaskRouter', () => {
     let streamZipFileUseCase: StreamZipFileUseCase
     let searchTaskUseCase: SearchTasksUseCase
     let cancelTaskUseCase: CancelTaskUseCase
+    let relaunchUseCase: RelaunchImportWithoutFailedSamplesUseCase
 
     beforeAll(() => {
 
@@ -73,8 +75,9 @@ describe('TaskRouter', () => {
         streamZipFileUseCase = new MockStreamZipFileUseCase()
         searchTaskUseCase = new MockSearchTasksUseCase()
         cancelTaskUseCase = new MockCancelTaskUseCase()
+        relaunchUseCase = new MockRelaunchImportWithoutFailedSamplesUseCase()
 
-        server.use("/tasks", TaskRouter(mockMiddlewareAuth, middlewareTaskValidation, deleteTaskUseCase, getOneTaskUseCase, getLogFileTaskUseCase, streamZipFileUseCase, searchTaskUseCase, cancelTaskUseCase, 30))
+        server.use("/tasks", TaskRouter(mockMiddlewareAuth, middlewareTaskValidation, deleteTaskUseCase, getOneTaskUseCase, getLogFileTaskUseCase, streamZipFileUseCase, searchTaskUseCase, cancelTaskUseCase, relaunchUseCase, 30))
     })
 
     beforeEach(() => {
@@ -307,6 +310,37 @@ describe('TaskRouter', () => {
             expect(response.body).toStrictEqual(expectedResponse)
         });
     });
+    describe("Tests for POST /:task_id/relaunch_without_failed_samples", () => {
+        test("gives the new import task : ok", async () => {
+            const relaunched = { ...SearchTasksResult.tasks[0], task_id: 2, task_status: "PENDING" }
+            jest.spyOn(relaunchUseCase, "execute").mockResolvedValue(relaunched)
+            const response = await request(server).post("/tasks/1/relaunch_without_failed_samples")
+
+            expect(response.status).toBe(200)
+            expect(relaunchUseCase.execute).toBeCalledTimes(1)
+            expect(relaunchUseCase.execute).toBeCalledWith(expect.anything(), 1)
+            expect(response.body).toStrictEqual(relaunched)
+        });
+        test.each([
+            ["User cannot be used", 403, "User cannot be used"],
+            ["Cannot find task", 404, "Cannot find task"],
+            ["Cannot find project", 404, "Cannot find project"],
+            ["Logged user cannot relaunch this task", 403, "Cannot relaunch task"],
+            ["Logged user cannot list importable samples in this project", 403, "Cannot relaunch task"],
+            ["Only a failed import task can be relaunched without its failed samples", 409, "Only a failed import task can be relaunched without its failed samples"],
+            ["This import task did not record the samples it failed on: relaunch the import from the import page", 409, "This import task did not record the samples it failed on: relaunch the import from the import page"],
+            ["Every sample of this import task failed: there is no sample left to relaunch", 409, "Every sample of this import task failed: there is no sample left to relaunch"],
+            ["This import task was already relaunched as task 7", 409, "This import task was already relaunched as task 7"],
+            ["any other error", 500, "Cannot relaunch task"],
+        ])("%s : ko, %i", async (thrown, status, answered) => {
+            jest.spyOn(relaunchUseCase, "execute").mockRejectedValue(new Error(thrown))
+            const response = await request(server).post("/tasks/1/relaunch_without_failed_samples")
+
+            expect(response.status).toBe(status)
+            expect(response.body).toStrictEqual({ errors: [answered] })
+        });
+    });
+
     describe("Tests for POST /:task_id/cancel", () => {
         test("Should return 200 with the cancelled task", async () => {
             const ExpectedData = { ...SearchTasksResult.tasks[0], task_status: "CANCELLING" }

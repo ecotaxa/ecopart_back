@@ -10,6 +10,7 @@ import { GetOneTaskUseCase } from '../../domain/interfaces/use-cases/task/get-on
 import { GetLogFileTaskUseCase } from '../../domain/interfaces/use-cases/task/get-log-file-task'
 import { StreamZipFileUseCase } from '../../domain/interfaces/use-cases/task/stream-zip-file'
 import { CancelTaskUseCase } from '../../domain/interfaces/use-cases/task/cancel-task'
+import { RelaunchImportWithoutFailedSamplesUseCase } from '../../domain/interfaces/use-cases/sample/relaunch-import-without-failed-samples'
 
 import { CustomRequest } from '../../domain/entities/auth'
 import { TASK_LOG_EXPIRED_MESSAGE } from '../../domain/constants/task'
@@ -23,6 +24,7 @@ export default function TaskRouter(
     streamZipFileUseCase: StreamZipFileUseCase,
     searchTaskUseCase: SearchTasksUseCase,
     cancelTaskUseCase: CancelTaskUseCase,
+    relaunchImportWithoutFailedSamplesUseCase: RelaunchImportWithoutFailedSamplesUseCase,
     // Configuration of the server (TASK_LOG_RETENTION_DAYS in .env), shown by the front next to the task lists
     task_log_retention_days: number
 ) {
@@ -429,6 +431,85 @@ export default function TaskRouter(
             else if (err.message === "Logged user cannot cancel this task") res.status(403).send({ errors: ["Cannot cancel task"] })
             else if (err.message === "Task cannot be cancelled") res.status(409).send({ errors: [err.message] })
             else res.status(500).send({ errors: ["Cannot cancel task"] })
+        }
+    })
+
+    /**
+     * @openapi
+     * /tasks/{task_id}/relaunch_without_failed_samples:
+     *   post:
+     *     summary: Relaunch a failed import without its failed samples
+     *     description: |
+     *       Starts a new import (`POST /projects/{project_id}/samples/import`) of the samples of a failed `IMPORT`
+     *       task, without the samples it failed on, and returns the new import task. Task owner or admin, who
+     *       must also be allowed to import into the project.
+     *
+     *       An import task records the samples it failed on in its `task_params` (`failed_samples`) when the
+     *       failure comes from them: samples refused at step 1/4 (every check runs, so that all of them are
+     *       known at once), or whose metadata or UVP5 pivot cannot be read at step 3/4. A failure of the copy
+     *       (step 2/4) or of the database (step 4/4) is not attributed to a sample: such a task cannot be
+     *       relaunched this way.
+     *
+     *       The new task keeps the samples of `validated_samples` still imported, and records
+     *       `relaunch_of_task_id`; the failed task records `relaunched_as_task_id` and can be relaunched only once.
+     *     tags: [Tasks]
+     *     security:
+     *       - cookieAccessToken: []
+     *     parameters:
+     *       - name: task_id
+     *         in: path
+     *         required: true
+     *         schema:
+     *           type: integer
+     *         description: The failed import task.
+     *     responses:
+     *       200:
+     *         description: The new import task, as `POST /projects/{project_id}/samples/import` starts it.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/TaskResponse'
+     *       403:
+     *         description: User cannot be used, is neither the task owner nor an admin, or cannot import into the project.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ErrorResponse'
+     *       404:
+     *         description: Task or project not found.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ErrorResponse'
+     *       409:
+     *         description: Not a failed import task, no failed sample recorded, every sample failed, or already relaunched.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ErrorResponse'
+     *       500:
+     *         description: Internal server error.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ErrorResponse'
+     */
+    router.post('/:task_id/relaunch_without_failed_samples', middlewareAuth.auth, async (req: Request, res: Response) => {
+        try {
+            const task = await relaunchImportWithoutFailedSamplesUseCase.execute((req as CustomRequest).token, parseInt(req.params.task_id));
+            res.status(200).send(task)
+        } catch (err) {
+            console.log(new Date().toISOString(), err)
+            if (err.message === "User cannot be used") res.status(403).send({ errors: [err.message] })
+            else if (err.message === "Cannot find task") res.status(404).send({ errors: [err.message] })
+            else if (err.message === "Cannot find project") res.status(404).send({ errors: [err.message] })
+            else if (err.message === "Logged user cannot relaunch this task") res.status(403).send({ errors: ["Cannot relaunch task"] })
+            else if (err.message === "Logged user cannot list importable samples in this project") res.status(403).send({ errors: ["Cannot relaunch task"] })
+            else if (err.message === "Only a failed import task can be relaunched without its failed samples") res.status(409).send({ errors: [err.message] })
+            else if (err.message === "This import task did not record the samples it failed on: relaunch the import from the import page") res.status(409).send({ errors: [err.message] })
+            else if (err.message === "Every sample of this import task failed: there is no sample left to relaunch") res.status(409).send({ errors: [err.message] })
+            else if (err.message.startsWith("This import task was already relaunched as task ")) res.status(409).send({ errors: [err.message] })
+            else res.status(500).send({ errors: ["Cannot relaunch task"] })
         }
     })
 

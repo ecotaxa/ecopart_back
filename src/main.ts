@@ -71,6 +71,7 @@ import { DEFAULT_TASK_LOG_RETENTION_DAYS } from './domain/constants/task'
 
 import { ListImportableSamples } from './domain/use-cases/sample/list-importable-samples'
 import { ImportSamples } from './domain/use-cases/sample/import-samples'
+import { RelaunchImportWithoutFailedSamples } from './domain/use-cases/sample/relaunch-import-without-failed-samples'
 import { DeleteSample } from './domain/use-cases/sample/delete-sample'
 import { SearchSamples } from './domain/use-cases/sample/search-samples'
 
@@ -413,6 +414,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new SearchInstrumentModels(instrument_model_repo, search_repo),
         new MiddlewareInstrumentModelValidation()
     )
+    // Started from the import page, and from a failed import task to relaunch it without its failed samples
+    const import_samples = new ImportSamples(sample_repo, user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE)
     const projectMiddleWare = ProjectRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
         new MiddlewareProjectValidation(),
@@ -425,7 +428,7 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new BackupProject(user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE),
         new ExportBackupedProject(user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE, config.DATA_STORAGE_EXPORT, config.API_URL),
         new ListImportableSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
-        new ImportSamples(sample_repo, user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE),
+        import_samples,
         new DeleteSample(user_repo, sample_repo, privilege_repo, ecotaxa_account_repo, project_repo, task_repo),
         new SearchSamples(user_repo, sample_repo, search_repo, instrument_model_repo, privilege_repo, project_repo),
         new ListImportableEcoTaxaSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
@@ -456,6 +459,7 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new StreamZipFile(task_repo, user_repo, privilege_repo),
         new SearchTask(user_repo, task_repo, search_repo, project_repo, privilege_repo),
         new CancelTask(task_repo, user_repo),
+        new RelaunchImportWithoutFailedSamples(task_repo, user_repo, import_samples),
         config.TASK_LOG_RETENTION_DAYS
     )
 

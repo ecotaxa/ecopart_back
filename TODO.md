@@ -38,6 +38,10 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 - Renaming / grouping of EcoTaxa categories (modal of the mockups).
 - Samples imported before the ISO conversion keep their UVP date formats (`20120520080213`, `20230406-144332-820`). Explore reads them (`EXPLORE_SAMPLING_TIME` in `sqlite-sample-data-source.ts`), but the oldest-sample date of the privacy delays ignores them (`OLDEST_SAMPLE_UTC_DATE_TIME_SQL`), so a project with only such samples stays private. A migration converting them to ISO would align both.
 
+## Import
+
+- Relaunch of a failed import without its failed samples (`POST /tasks/{task_id}/relaunch_without_failed_samples`, 8 Dec 2026): only the step 1/4 refusals and the samples whose metadata or UVP5 pivot cannot be read at step 3/4 are recorded as failed. A copy failure (step 2/4) can come from the server (disk full, rights) and a database failure (step 4/4) does not name its sample: such a task cannot be relaunched this way. A UVP5 pivot failure stops step 3/4 at the first sample, so the next bad sample only shows in the relaunch. The import tasks created before that date recorded neither their failed samples nor `validated_samples`.
+
 ## Access to the data of private projects
 
 - To redefine as a whole, Explore included (decided on 30 Nov 2026). Today a user with no privilege on a private project sees its sample totals in the project lists (`nbr_sample`, `nbr_ctd_sample` of the project search, back PR #17) and in its STATS tab (`nb_samples`), while the sample search and Explore follow `ProjectAccessPolicy`. The first version of PR #17 returned NULL totals for a project closed to the `figures` action; it was dropped until the rules are redefined.

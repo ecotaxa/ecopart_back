@@ -49,6 +49,9 @@ export interface TaskRepository {
     failedTask(task_id: number, error: Error): Promise<void>;
     logMessage(task_log_file_path: string | undefined, message: string): Promise<void>;
     updateTaskResult(task: PublicTaskRequestModel, task_result: string): Promise<void>;
+    // Adds these parameters to the stored ones, replacing those of the same name (e.g. the samples an
+    // import task failed on, recorded once it fails).
+    mergeTaskParams(task_id: number, params: Record<string, unknown>): Promise<void>;
     // Export tasks of the project (EXPORT, EXPORT_BACKUP, EXPORT_RAW), whatever their status.
     countExportTasks(project_id: number): Promise<number>;
     // Unlinks the task from its project so that deleting the project does not delete the task with it.

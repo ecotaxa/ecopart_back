@@ -6,6 +6,7 @@ import { SampleRepository } from "../../interfaces/repositories/sample-repositor
 import { TaskRepository } from "../../interfaces/repositories/task-repository";
 import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { GetOneTaskUseCase } from "../../interfaces/use-cases/task/get-one-task";
+import { taskParamsOf } from "../../utils/task-params";
 
 const EXPORT_TASK_TYPES: string[] = [TaskType.Export, TaskType.Export_Backup, TaskType.Export_Raw];
 
@@ -62,25 +63,12 @@ export class GetOneTask implements GetOneTaskUseCase {
     // through them, which reads every sample row. Such a task is finished (an interrupted one is
     // closed at startup), so the task page reads it once instead of polling it.
     private async getExportedProjectIds(task: TaskResponseModel): Promise<number[]> {
-        const params = this.taskParams(task);
+        const params = taskParamsOf(task);
         if (Array.isArray(params.project_ids)) return params.project_ids as number[];
         const sample_ids = params.sample_ids;
         if (!Array.isArray(sample_ids) || sample_ids.length === 0) return [];
         const samples = await this.sampleRepository.getSamplesByIds(sample_ids);
         return Array.from(new Set(samples.map(sample => sample.project_id))).sort((a, b) => a - b);
-    }
-
-    // task_params is stored as JSON text
-    private taskParams(task: TaskResponseModel): Record<string, unknown> {
-        const params: unknown = task.task_params;
-        if (typeof params === "string") {
-            try {
-                return JSON.parse(params);
-            } catch {
-                return {};
-            }
-        }
-        return (params ?? {}) as Record<string, unknown>;
     }
 
     private async ensureUserCanGet(current_user: UserUpdateModel, owner_id: number, project_id?: number): Promise<void> {

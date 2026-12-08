@@ -60,7 +60,11 @@ components:
                 type: string
         task_params:
           type: object
-          description: Task-specific parameters.
+          description: |
+            Task-specific parameters. An `IMPORT` task holds `samples` and `validated_samples`; once it has
+            failed because of some of its samples, `failed_samples`; once relaunched without them
+            (`POST /tasks/{task_id}/relaunch_without_failed_samples`), `relaunched_as_task_id`. The import
+            task of such a relaunch holds `relaunch_of_task_id`.
         task_creation_utc_date_time:
           type: string
           description: Task creation date (ISO 8601 UTC).
