@@ -39,6 +39,7 @@ interface BinnedExportPlan {
     depth_step_m: number;
     time_step_h: number;
     format: ExportTableFormat;
+    black_blocks: boolean;
 }
 
 /* Binned export (product 1), first version: particles only, computed on the fly from each sample's
@@ -111,7 +112,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
             task_owner_id: current_user.user_id,
             // Cross-project export: keep task_project_id unset.
             // project_ids: the projects in the archive, read back by GET /tasks/:id.
-            task_params: { sample_ids: plan.sample_ids, project_ids: Array.from(exported_projects.keys()), bin_mode: plan.bin_mode, bin_size_m: plan.depth_step_m, bin_size_h: plan.time_step_h, skip_not_validated, format: plan.format },
+            task_params: { sample_ids: plan.sample_ids, project_ids: Array.from(exported_projects.keys()), bin_mode: plan.bin_mode, bin_size_m: plan.depth_step_m, bin_size_h: plan.time_step_h, skip_not_validated, format: plan.format, black_blocks: plan.black_blocks },
         } as PublicTaskRequestCreationModel);
 
         const task = await this.taskRepository.getOneTask({ task_id });
@@ -154,7 +155,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
             time_step_h = Number(request.bin_size_h);
             if (!isBinnedTimeStep(time_step_h)) throw new Error(`bin_size_h must be one of: ${BINNED_TIME_STEP_H.allowed.join(", ")}`);
         }
-        return { sample_ids, bin_mode, depth_step_m, time_step_h, format };
+        return { sample_ids, bin_mode, depth_step_m, time_step_h, format, black_blocks: request.black_blocks === true };
     }
 
     // Who may export follows the project's privacy (M11, matrix of the original spec): admins, and
@@ -240,7 +241,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
 
         try {
             await this.taskRepository.startTask({ task_id });
-            await log(`Request: ${samples.length} sample(s) from ${projects_by_id.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, format ${plan.format}`);
+            await log(`Request: ${samples.length} sample(s) from ${projects_by_id.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, format ${plan.format}${plan.black_blocks ? ", with the black image blocks" : ""}`);
             await logExportedProjects(log, samples, projects_by_id);
             if (skipped_not_validated.length > 0) {
                 await log(`QC: ${skipped_not_validated.length} sample(s) excluded from this export because they are not VALIDATED: ${skipped_not_validated.join(", ")}`);
@@ -266,9 +267,13 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
             if (class_indexes.length > 0) {
                 await log(`Particles: ${class_indexes.length} size class(es) exported, from ${sizeClassSuffix(class_indexes[0])} to ${sizeClassSuffix(class_indexes[class_indexes.length - 1])}`);
             }
+            const without_black_images = samples.filter(s => (settings_by_id.get(s.sample_id) as BinnedSampleSettings).instrument_model.startsWith("UVP5")).map(s => s.sample_name);
+            if (plan.black_blocks && without_black_images.length > 0) {
+                await log(`Particles: WARNING the black image blocks are NA for ${without_black_images.length} UVP5 sample(s), an instrument that never acquires black images: ${without_black_images.join(", ")}`);
+            }
             // One file for every sample, depth profiles and time series alike (decided on 9 November
             // 2026): `subsample_bin_type` tells the axis of each row.
-            const particles_writer = await openTableWriter(plan.format, path.join(work_folder, "particles"), particleTableColumns(class_indexes), { formatNumber });
+            const particles_writer = await openTableWriter(plan.format, path.join(work_folder, "particles"), particleTableColumns(class_indexes, plan.black_blocks), { formatNumber });
             particles = particles_writer;
             const particles_file = path.basename(particles_writer.file_path);
             let particle_rows = 0;
@@ -282,7 +287,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
                 for await (const record of this.sampleRepository.readPivotImages(sample.project_id, sample.sample_name, settings.instrument_model)) builder.add(record);
                 const binned = builder.finish();
                 for (let start = 0; start < binned.bins.length; start += ROWS_PER_WRITE) {
-                    await particles_writer.append(binned.bins.slice(start, start + ROWS_PER_WRITE).map(bin => particleCells(sample.sample_id, binned, bin, class_indexes)));
+                    await particles_writer.append(binned.bins.slice(start, start + ROWS_PER_WRITE).map(bin => particleCells(sample.sample_id, binned, bin, class_indexes, plan.black_blocks)));
                 }
                 particle_rows += binned.bins.length;
 
@@ -312,6 +317,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
                 depth_step_m: plan.depth_step_m,
                 time_step_h: plan.time_step_h,
                 class_indexes,
+                black_blocks: plan.black_blocks,
             }));
 
             await this.taskRepository.throwIfCancelled(task_id);

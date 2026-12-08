@@ -595,3 +595,90 @@ describe("particles.tsv", () => {
         expect(formatNumber(20)).toBe("20");
     });
 });
+
+describe("particles table, black image blocks (on request)", () => {
+    // Bin 0: one lit image, two black ones (1 px: 100 at grey 30 then 50 at grey 34; 2 px: 6 at grey 40).
+    // Bin 2: a lit image only.
+    const records = sequence([
+        img(1, [[1, 10, 20]]),
+        img(2, [[1, 100, 30], [2, 6, 40]], { light_on: false }),
+        img(3, [[1, 50, 34]], { light_on: false }),
+        img(12, [[1, 3, 25]]),
+    ]);
+    const binned = computeBinnedSample(UVP6, records, { axis: "depth", step: 5 });
+    const classes = [16, 17, 18, 19];
+    const columns = particleColumns(classes, true);
+    const cells = (sample = binned, bin_index = 0) => Object.fromEntries(columns.map((c, i) => [c, particleCells(42, sample, sample.bins[bin_index], classes, true)[i]]));
+
+    test("without the option : ok, the columns stay those of the spec", () => {
+        expect(particleColumns(classes)).toEqual(particleColumns(classes, false));
+        expect(particleColumns(classes).filter((c) => c.startsWith("black_"))).toEqual([]);
+        expect(particleCells(42, binned, binned.bins[0], classes)).toHaveLength(particleColumns(classes).length);
+    });
+
+    test("with the option : ok, black_count_ then black_intensity_ after the other blocks, typed", () => {
+        const spec_columns = particleColumns(classes);
+        expect(columns.slice(0, spec_columns.length)).toEqual(spec_columns);
+        expect(columns.slice(spec_columns.length)).toEqual([
+            ...classes.map((c) => `black_count_${sizeClassSuffix(c)}`),
+            ...classes.map((c) => `black_intensity_${sizeClassSuffix(c)}`),
+        ]);
+        const types = Object.fromEntries(particleTableColumns(classes, true).map((c) => [c.name, c.type]));
+        expect(types).toMatchObject({ black_count_50p8um_64um: "integer", black_intensity_50p8um_64um: "double" });
+        expect(particleRows(42, binned, classes, true)[0]).toHaveLength(columns.length);
+    });
+
+    test("a bin with black images : ok, their objects counted by class and their grey averaged by count, apart from the particles", () => {
+        expect(cells()).toMatchObject({
+            nb_black_images: 2,
+            subsample_nb_images: 1,
+            concentration_50p8um_64um: 20,
+            intensity_50p8um_64um: 20,
+            black_count_50p8um_64um: 150,
+            black_count_64um_80p6um: 6,
+            black_count_80p6um_102um: 0,
+            black_intensity_64um_80p6um: 40,
+            black_intensity_80p6um_102um: "NA",
+            black_count_40p3um_50p8um: "NA",
+            black_intensity_40p3um_50p8um: "NA",
+        });
+        expect(cells().black_intensity_50p8um_64um).toBeCloseTo((100 * 30 + 50 * 34) / 150, 12);
+    });
+
+    test("a bin without black image : NA in both black blocks, while its particles are counted", () => {
+        expect(cells(binned, 2)).toMatchObject({ nb_black_images: 0, concentration_50p8um_64um: 6, black_count_50p8um_64um: "NA", black_intensity_50p8um_64um: "NA" });
+        expect(cells(binned, 1)).toMatchObject({ black_count_50p8um_64um: "NA", black_intensity_50p8um_64um: "NA" });
+    });
+
+    test("the minimum area of the particles : applies to the black objects too", () => {
+        const from_2px = computeBinnedSample({ ...UVP6, particle_minimum_area_px: 2 }, records, { axis: "depth", step: 5 });
+        expect(cells(from_2px)).toMatchObject({ black_count_50p8um_64um: "NA", black_count_64um_80p6um: 6, black_intensity_64um_80p6um: 40 });
+        expect(from_2px.particles_below_minimum_area).toBe(binned.particles_below_minimum_area + 10 + 3);
+    });
+
+    test("a UVP5 : NA in both black blocks, it never acquires black images", () => {
+        const uvp5 = { ...UVP6, instrument_model: "UVP5HD", aa: 0.0026, exp: 1.2284, particle_minimum_area_px: 2 };
+        const uvp5_binned = computeBinnedSample(uvp5, sequence([img(1, [[2, 3, 20]])]), { axis: "depth", step: 5 });
+        const row = Object.fromEntries(columns.map((c, i) => [c, particleCells(1, uvp5_binned, uvp5_binned.bins[0], classes, true)[i]]));
+        expect(columns.filter((c) => c.startsWith("black_")).every((c) => row[c] === "NA")).toBe(true);
+    });
+
+    test("no column holds both kinds of absence, the black blocks included", () => {
+        const na_in = new Set<string>();
+        const empty_in = new Set<string>();
+        for (const bin of binned.bins) {
+            particleCells(42, binned, bin, classes, true).forEach((cell, i) => {
+                if (cell === "NA") na_in.add(columns[i]);
+                if (cell === null) empty_in.add(columns[i]);
+            });
+        }
+        expect([...na_in].filter((c) => c.startsWith("black_")).length).toBeGreaterThan(0);
+        expect([...na_in].filter((c) => !particleNoValueColumns(classes, true).includes(c))).toEqual([]);
+        expect([...empty_in].filter((c) => !PARTICLE_NOT_APPLICABLE_COLUMNS.includes(c))).toEqual([]);
+    });
+
+    test("the window kept aside at endimg : the black objects of the images after it are not counted", () => {
+        const windowed = computeBinnedSample({ ...UVP6, filter_last_image: "1" }, records, { axis: "depth", step: 5 });
+        expect(cells(windowed)).toMatchObject({ nb_black_images: 1, black_count_50p8um_64um: 100, black_intensity_50p8um_64um: 30 });
+    });
+});

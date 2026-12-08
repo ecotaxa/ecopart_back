@@ -1,7 +1,7 @@
 // Consumer-facing README emitted at the root of every binned export ZIP. Like the raw-data
 // README, the column lists come from the constants the table writer uses.
 
-import { PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCKS, SIZE_CLASS_BLOCK_TYPES } from "./binned-computation";
+import { BLACK_SIZE_CLASS_BLOCKS, PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCK_TYPES, sizeClassBlocks } from "./binned-computation";
 import { formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, tableConventions } from "./readme";
 import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 import { TableColumnType } from "./table";
@@ -15,6 +15,7 @@ export interface BinnedReadmeOptions {
     depth_step_m: number;
     time_step_h: number;
     class_indexes: number[];
+    black_blocks?: boolean;             // the black_count_ and black_intensity_ blocks were asked for
 }
 
 const CONTEXT_COLUMN_DESCRIPTIONS: Record<string, [string, string]> = {
@@ -32,11 +33,13 @@ const CONTEXT_COLUMN_DESCRIPTIONS: Record<string, [string, string]> = {
     nb_black_images: ["Black images (lights off, the noise reference) of the bin. `NA` on a UVP5, which never acquires any.", "count"],
 };
 
-const BLOCK_DESCRIPTIONS: Record<typeof SIZE_CLASS_BLOCKS[number], [string, string]> = {
+const BLOCK_DESCRIPTIONS: Record<ReturnType<typeof sizeClassBlocks>[number], [string, string]> = {
     concentration: ["Particles of the size class in the bin, divided by `subsample_water_volume`. Multiplied by `subsample_water_volume` and rounded to the nearest integer, it gives back the number of particles.", "# L⁻¹"],
     biovolume: ["Σ particles × (ESD / 2)³ × 4π / 3, divided by `subsample_water_volume`.", "mm³ L⁻¹"],
     intensity: ["Mean grey level of the particles of the class, each weighted by its count. `NA` when the class holds no particle. ⚠️ Not comparable between two UVPs: gain, shutter and illumination differ.", "0–255"],
     qcflag: ["Argo quality flag of the class in the bin. Always `0` (no QC performed) in this version.", ""],
+    black_count: ["Objects of the size class seen in the black images of the bin (lights off, the noise reference), with the same minimum area as the particles. `NA` when the bin has no black image (see `nb_black_images`). The black images mostly hold objects of 1 or 2 pixels: beyond the smallest classes it is `0`.", "count"],
+    black_intensity: ["Mean grey level of the objects of the class in the black images of the bin, each weighted by its count: the noise to compare with `intensity_` of the same class. `NA` when the bin has no black image, or no such object. Over several bins, weight each value by `black_count_` of the same class.", "0–255"],
 };
 
 function columnTable(rows: Array<[string, TableColumnType, string, string]>): string {
@@ -67,6 +70,10 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push("");
     parts.push(`Depth profiles and time series share \`${particles_file}\`: \`subsample_bin_type\` tells whether a row is a depth bin or a time bin.`);
     parts.push("");
+    if (options.black_blocks) {
+        parts.push(`Requested too: the objects of the black images by size class (${BLACK_SIZE_CLASS_BLOCKS.map((block) => `\`${block}_\``).join(", ")}), after the other blocks.`);
+        parts.push("");
+    }
     parts.push("## Contents");
     parts.push("");
     parts.push("```");
@@ -84,7 +91,7 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push("");
     parts.push(`In \`${particles_file}\`:`);
     parts.push("- `0` is a counted zero;");
-    const no_value_cases = "the size class cannot be seen on this sample (below the smallest particle it records, or a class no whole number of pixels falls in), the bin has no imaged volume, a mean grey has no particle to average, or the instrument never acquires black images (UVP5)";
+    const no_value_cases = `the size class cannot be seen on this sample (below the smallest particle it records, or a class no whole number of pixels falls in), the bin has no imaged volume, a mean grey has no particle to average, or the instrument never acquires black images (UVP5)${options.black_blocks ? "; in the black image blocks, the bin has no black image" : ""}`;
     const not_applicable = "the times of a depth bin crossed without any image that adds volume, the mean depth of a time bin without pressure, `subsample_depth_stop` of a time bin";
     if (format === "parquet") {
         const code = (names: string[]) => names.map((name) => `\`${name}\``).join(", ");
@@ -116,7 +123,7 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push(columnTable([
         ...PARTICLE_CONTEXT_COLUMNS.map((name): [string, TableColumnType, string, string] => [name, PARTICLE_CONTEXT_COLUMN_TYPES[name], ...CONTEXT_COLUMN_DESCRIPTIONS[name]]),
         ...PIXEL_COLUMNS.map((name): [string, TableColumnType, string, string] => [name, PIXEL_COLUMN_TYPE, ...CONTEXT_COLUMN_DESCRIPTIONS[name]]),
-        ...SIZE_CLASS_BLOCKS.map((block): [string, TableColumnType, string, string] => [`${block}_<lower>um_<upper>um`, SIZE_CLASS_BLOCK_TYPES[block], ...BLOCK_DESCRIPTIONS[block]]),
+        ...sizeClassBlocks(options.black_blocks === true).map((block): [string, TableColumnType, string, string] => [`${block}_<lower>um_<upper>um`, SIZE_CLASS_BLOCK_TYPES[block], ...BLOCK_DESCRIPTIONS[block]]),
     ]));
     parts.push("");
     parts.push(`## \`metadata/projects.${format}\``);

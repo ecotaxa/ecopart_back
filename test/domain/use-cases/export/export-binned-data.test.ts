@@ -281,7 +281,7 @@ describe("ExportBinnedData", () => {
                 task_type: TaskType.Export,
                 task_status: "PENDING",
                 task_owner_id: 1,
-                task_params: { sample_ids: [7], project_ids: [1], bin_mode: "auto", bin_size_m: 5, bin_size_h: 1, skip_not_validated: false, format: "tsv" },
+                task_params: { sample_ids: [7], project_ids: [1], bin_mode: "auto", bin_size_m: 5, bin_size_h: 1, skip_not_validated: false, format: "tsv", black_blocks: false },
             });
         });
     });
@@ -531,6 +531,52 @@ describe("ExportBinnedData", () => {
             expect(Math.round(Number(rows[0].concentration_80p6um_102um) * Number(rows[0].subsample_water_volume))).toBe(10);
             expect(rows[1]).toMatchObject({ count_1px: "50", nb_black_images: "1", concentration_80p6um_102um: "0" });
             expect(Math.round(Number(rows[1].concentration_50p8um_64um) * Number(rows[1].subsample_water_volume))).toBe(50);
+        });
+
+        test("black_blocks : ok, the objects of the black images by class after the other blocks, NA on a UVP5, said in the log and the README", async () => {
+            const uvp6 = sample({ sample_id: 9, project_id: 2, sample_name: "uvp6_one", instrument_settings_aa: 0.0023, instrument_settings_exp: 1.136, instrument_settings_particule_minimum_area_pixels: undefined });
+            jest.spyOn(mockSampleRepository, "readPivotImages").mockImplementation(((_project_id: number, sample_name: string) => rowsOf(
+                sample_name === "uvp6_one"
+                    ? [pivotLine(2, 1, 50, 30, 0), { ...pivotLine(3, 1, 7, 10, 1), light_on: false }, { ...pivotLine(3, 2, 2, 16, 2), light_on: false }]
+                    : [pivotLine(1, 2, 10, 20, 0)])) as any);
+            given([uvp6, sample()], [project(), project({ project_id: 2, instrument_model: "UVP6LP" })]);
+
+            await useCase.execute(current_user, { sample_ids: [9, 7], black_blocks: true });
+            await task_finished;
+
+            const entries = await zipEntries(zip_path());
+            const rows = parseTsv(entries["particles.tsv"]);
+            const columns = Object.keys(rows[0]);
+            expect(columns.findIndex((c) => c.startsWith("black_count_"))).toBeGreaterThan(columns.findIndex((c) => c.startsWith("qcflag_")));
+            expect(columns.findIndex((c) => c.startsWith("black_intensity_"))).toBeGreaterThan(columns.findIndex((c) => c.startsWith("black_count_")));
+            expect(rows[1]).toMatchObject({
+                nb_black_images: "2",
+                intensity_50p8um_64um: "30",
+                black_count_50p8um_64um: "7",
+                black_intensity_50p8um_64um: "10",
+                black_count_64um_80p6um: "2",
+                black_intensity_64um_80p6um: "16",
+                black_count_80p6um_102um: "0",
+                black_intensity_80p6um_102um: "NA",
+            });
+            expect(rows[0]).toMatchObject({ nb_black_images: "NA", black_count_80p6um_102um: "NA", black_intensity_80p6um_102um: "NA" });
+            expect(mockTaskRepository.createTask).toBeCalledWith(expect.objectContaining({ task_params: expect.objectContaining({ black_blocks: true }) }));
+            expect(log_messages).toContain("Request: 2 sample(s) from 2 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, format tsv, with the black image blocks");
+            expect(log_messages).toContain(`Particles: WARNING the black image blocks are NA for 1 UVP5 sample(s), an instrument that never acquires black images: ${sampleModel_1.sample_name}`);
+            expect(entries["README.md"]).toContain("| `black_count_<lower>um_<upper>um` | integer |");
+            expect(entries["README.md"]).toContain("| `black_intensity_<lower>um_<upper>um` | double |");
+        });
+
+        test("without black_blocks : no black column, no black block in the README", async () => {
+            given([sample()], [project()]);
+
+            await exportOf();
+            await task_finished;
+
+            const entries = await zipEntries(zip_path());
+            expect(Object.keys(parseTsv(entries["particles.tsv"])[0]).filter((c) => c.startsWith("black_"))).toEqual([]);
+            expect(entries["README.md"]).not.toContain("black_count_");
+            expect(log_messages.some((m) => m.includes("black image blocks"))).toBe(false);
         });
 
         test("logs a sample left without any row, and the particles below its minimum area", async () => {

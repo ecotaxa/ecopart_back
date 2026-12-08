@@ -53,6 +53,9 @@ export interface SampleBin {
     biovolumes_mm3: number[];               // per size class, summed biovolume (not yet divided by the volume)
     grey_sums: number[];                    // per size class, Σ particles × mean grey
     grey_weights: number[];                 // per size class, particles whose block carries a mean grey
+    black_counts: number[];                 // per size class, objects seen in the black images (the noise)
+    black_grey_sums: number[];              // per size class, Σ objects × mean grey, black images
+    black_grey_weights: number[];           // per size class, objects of the black images whose block carries a mean grey
 }
 
 export interface BinnedSample {
@@ -111,6 +114,9 @@ interface BinAccumulator {
     biovolumes_mm3: number[];
     grey_sums: number[];
     grey_weights: number[];
+    black_counts: number[];
+    black_grey_sums: number[];
+    black_grey_weights: number[];
 }
 
 function emptyAccumulator(): BinAccumulator {
@@ -118,6 +124,7 @@ function emptyAccumulator(): BinAccumulator {
     return {
         nb_images: 0, nb_black_images: 0, first_time_ms: null, last_time_ms: null, depth_sum: 0, depth_count: 0,
         count_1px: 0, count_2px: 0, counts: zeros(), biovolumes_mm3: zeros(), grey_sums: zeros(), grey_weights: zeros(),
+        black_counts: zeros(), black_grey_sums: zeros(), black_grey_weights: zeros(),
     };
 }
 
@@ -246,7 +253,9 @@ export class BinnedSampleBuilder {
         let acc = state.accumulators.get(bin);
         if (!acc) { acc = emptyAccumulator(); state.accumulators.set(bin, acc); }
         if (!record.light_on) {
+            // The noise reference: no imaged volume, its objects kept apart from the particles.
             acc.nb_black_images++;
+            this.accumulateBlack(acc, record);
             return;
         }
         // Keeps its place in the profile but adds no volume, as in the QC graphs and legacy EcoPart.
@@ -273,6 +282,21 @@ export class BinnedSampleBuilder {
             if (block.grey_mean !== null) {
                 acc.grey_sums[class_index] += block.nb_particles * block.grey_mean;
                 acc.grey_weights[class_index] += block.nb_particles;
+            }
+        }
+    }
+
+    // The objects of a black image by size class, with the same minimum area as the particles, so
+    // that a class of the two compares the same objects.
+    private accumulateBlack(acc: BinAccumulator, record: PivotImageRecord): void {
+        for (const block of record.blocks) {
+            if (block.area_px < this.minimum_area_px) continue;
+            const { class_index } = this.sizeOf(block.area_px);
+            if (class_index < 0) continue;
+            acc.black_counts[class_index] += block.nb_particles;
+            if (block.grey_mean !== null) {
+                acc.black_grey_sums[class_index] += block.nb_particles * block.grey_mean;
+                acc.black_grey_weights[class_index] += block.nb_particles;
             }
         }
     }
@@ -308,6 +332,9 @@ export class BinnedSampleBuilder {
                 biovolumes_mm3: acc.biovolumes_mm3,
                 grey_sums: acc.grey_sums,
                 grey_weights: acc.grey_weights,
+                black_counts: acc.black_counts,
+                black_grey_sums: acc.black_grey_sums,
+                black_grey_weights: acc.black_grey_weights,
             });
         }
 
@@ -344,7 +371,10 @@ function emptyState(): BinnedState {
 function cloneState(state: BinnedState): BinnedState {
     const accumulators = new Map<number, BinAccumulator>();
     for (const [bin, acc] of state.accumulators) {
-        accumulators.set(bin, { ...acc, counts: [...acc.counts], biovolumes_mm3: [...acc.biovolumes_mm3], grey_sums: [...acc.grey_sums], grey_weights: [...acc.grey_weights] });
+        accumulators.set(bin, {
+            ...acc, counts: [...acc.counts], biovolumes_mm3: [...acc.biovolumes_mm3], grey_sums: [...acc.grey_sums], grey_weights: [...acc.grey_weights],
+            black_counts: [...acc.black_counts], black_grey_sums: [...acc.black_grey_sums], black_grey_weights: [...acc.black_grey_weights],
+        });
     }
     return { ...state, accumulators };
 }
@@ -385,6 +415,17 @@ export const PIXEL_COLUMNS = ["count_1px", "count_2px", "nb_black_images"];
 // written in the row, so multiplying it back gives the count.
 export const SIZE_CLASS_BLOCKS = ["concentration", "biovolume", "intensity", "qcflag"] as const;
 
+// On request only, after the other blocks: the objects of the black images (lights off, the noise
+// reference) by size class, their count and their mean grey, so that a ratio of the particles' grey
+// to the noise's can be computed per bin, or over several bins weighted by the count.
+export const BLACK_SIZE_CLASS_BLOCKS = ["black_count", "black_intensity"] as const;
+type SizeClassBlock = typeof SIZE_CLASS_BLOCKS[number] | typeof BLACK_SIZE_CLASS_BLOCKS[number];
+
+// The size-class blocks of the particle table, the black ones when asked for.
+export function sizeClassBlocks(black_blocks: boolean): SizeClassBlock[] {
+    return black_blocks ? [...SIZE_CLASS_BLOCKS, ...BLACK_SIZE_CLASS_BLOCKS] : [...SIZE_CLASS_BLOCKS];
+}
+
 // Types of the columns: identifiers, pixel counts and the Argo flags are integers; bounds, volume
 // and the concentration, biovolume and intensity blocks are doubles; the bin times are timestamps.
 export const PARTICLE_CONTEXT_COLUMN_TYPES: Record<string, TableColumnType> = {
@@ -399,11 +440,13 @@ export const PARTICLE_CONTEXT_COLUMN_TYPES: Record<string, TableColumnType> = {
     subsample_qcflag: "integer",
 };
 export const PIXEL_COLUMN_TYPE: TableColumnType = "integer";
-export const SIZE_CLASS_BLOCK_TYPES: Record<typeof SIZE_CLASS_BLOCKS[number], TableColumnType> = {
+export const SIZE_CLASS_BLOCK_TYPES: Record<SizeClassBlock, TableColumnType> = {
     concentration: "double",
     biovolume: "double",
     intensity: "double",
     qcflag: "integer",
+    black_count: "integer",
+    black_intensity: "double",
 };
 
 // The classes written: those visible on at least one exported sample (one table for every
@@ -416,16 +459,16 @@ export function exportedSizeClasses(visible_per_sample: boolean[][]): number[] {
     return classes;
 }
 
-export function particleTableColumns(class_indexes: number[]): TableColumn[] {
+export function particleTableColumns(class_indexes: number[], black_blocks = false): TableColumn[] {
     return [
         ...PARTICLE_CONTEXT_COLUMNS.map((name) => ({ name, type: PARTICLE_CONTEXT_COLUMN_TYPES[name] })),
         ...PIXEL_COLUMNS.map((name) => ({ name, type: PIXEL_COLUMN_TYPE })),
-        ...SIZE_CLASS_BLOCKS.flatMap((block) => class_indexes.map((class_index) => ({ name: `${block}_${sizeClassSuffix(class_index)}`, type: SIZE_CLASS_BLOCK_TYPES[block] }))),
+        ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => ({ name: `${block}_${sizeClassSuffix(class_index)}`, type: SIZE_CLASS_BLOCK_TYPES[block] }))),
     ];
 }
 
-export function particleColumns(class_indexes: number[]): string[] {
-    return particleTableColumns(class_indexes).map((column) => column.name);
+export function particleColumns(class_indexes: number[], black_blocks = false): string[] {
+    return particleTableColumns(class_indexes, black_blocks).map((column) => column.name);
 }
 
 // Where a row can lack a value, and what the lack means. The two never share a column (a test
@@ -436,21 +479,25 @@ export function particleColumns(class_indexes: number[]): string[] {
 // of a time bin.
 export const PARTICLE_NOT_APPLICABLE_COLUMNS = ["subsample_utc_date_time_start", "subsample_utc_date_time_stop", "subsample_depth_start", "subsample_depth_stop"];
 // `NA`, no value exists: a class the sample cannot see, a bin without imaged volume, a mean grey
-// without particle, black images on an instrument that never acquires any.
-export function particleNoValueColumns(class_indexes: number[]): string[] {
-    return [...PIXEL_COLUMNS, ...SIZE_CLASS_BLOCKS.flatMap((block) => class_indexes.map((class_index) => `${block}_${sizeClassSuffix(class_index)}`))];
+// without particle, black images on an instrument that never acquires any, or a bin without any.
+export function particleNoValueColumns(class_indexes: number[], black_blocks = false): string[] {
+    return [...PIXEL_COLUMNS, ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => `${block}_${sizeClassSuffix(class_index)}`))];
 }
 
 // One row per bin, cells in the order of `particleColumns`: numbers and dates, null for a cell
 // that does not apply, the `NA` token where no value exists.
-export function particleCells(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[]): TableValue[] {
+export function particleCells(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false): TableValue[] {
     const volume = bin.water_volume_l;
     const sampled = volume > 0;
+    // The black images are the observation behind the black blocks, as the imaged volume is behind the others.
+    const black_sampled = sample.black_images_recorded && bin.nb_black_images > 0;
     const pixelCount = (area_px: number, count: number): TableValue => sample.minimum_area_px > area_px || !sampled ? NA : count;
-    const classCell = (block: typeof SIZE_CLASS_BLOCKS[number], class_index: number): TableValue => {
+    const classCell = (block: SizeClassBlock, class_index: number): TableValue => {
         if (!sample.visible_classes[class_index]) return NA;
         // No QC is performed yet: Argo flag 0 (M10).
         if (block === "qcflag") return 0;
+        if (block === "black_count") return black_sampled ? bin.black_counts[class_index] : NA;
+        if (block === "black_intensity") return black_sampled && bin.black_grey_weights[class_index] > 0 ? bin.black_grey_sums[class_index] / bin.black_grey_weights[class_index] : NA;
         if (!sampled) return NA;
         if (block === "concentration") return bin.counts[class_index] / volume;
         if (block === "biovolume") return bin.biovolumes_mm3[class_index] / volume;
@@ -469,17 +516,17 @@ export function particleCells(sample_id: number, sample: BinnedSample, bin: Samp
         pixelCount(1, bin.count_1px),
         pixelCount(2, bin.count_2px),
         sample.black_images_recorded ? bin.nb_black_images : NA,
-        ...SIZE_CLASS_BLOCKS.flatMap((block) => class_indexes.map((class_index) => classCell(block, class_index))),
+        ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => classCell(block, class_index))),
     ];
 }
 
 // The TSV cells of a bin: numbers with twelve significant digits, `NA` as such, empty for null.
-export function particleRows(sample_id: number, sample: BinnedSample, class_indexes: number[]): string[][] {
-    return sample.bins.map((bin) => particleRow(sample_id, sample, bin, class_indexes));
+export function particleRows(sample_id: number, sample: BinnedSample, class_indexes: number[], black_blocks = false): string[][] {
+    return sample.bins.map((bin) => particleRow(sample_id, sample, bin, class_indexes, black_blocks));
 }
 
-export function particleRow(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[]): string[] {
-    return particleCells(sample_id, sample, bin, class_indexes).map((cell) => serialize(cell, formatNumber));
+export function particleRow(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false): string[] {
+    return particleCells(sample_id, sample, bin, class_indexes, black_blocks).map((cell) => serialize(cell, formatNumber));
 }
 
 // Twelve significant digits: enough for any measured quantity, and no `0.30000000000000004`.

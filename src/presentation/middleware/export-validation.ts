@@ -67,6 +67,10 @@ export class MiddlewareExportValidation implements IMiddlewareExportValidation {
         check("format")
             .optional()
             .isIn(EXPORT_TABLE_FORMATS).withMessage(`format must be one of: ${EXPORT_TABLE_FORMATS.join(", ")}.`),
+        check("black_blocks")
+            .optional()
+            .isBoolean().withMessage('black_blocks must be a boolean.')
+            .toBoolean(),
         (req: Request, res: Response, next: NextFunction) => {
             const errors = validationResult(req);
             if (!errors.isEmpty()) {
