@@ -145,7 +145,7 @@ export class ImportSamples implements ImportSamplesUseCase {
             await this.taskRepository.throwIfCancelled(task_id);
 
             // 3/4 Build the UVP5 pivots
-            const vignette_count_map = new Map(importable_samples.map(s => [s.sample_name, s.vignette_number]));
+            const vignette_count_map = new Map(importable_samples.map(s => [s.sample_name, s.vignette_number ?? 0]));
             const formated_samples = await this.buildPivots(task_id, log, project, current_user.user_id, samples_names_to_import, vignette_count_map);
             await this.computeParticleStats(task_id, log, project, formated_samples);
 

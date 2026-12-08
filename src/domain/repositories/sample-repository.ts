@@ -99,9 +99,12 @@ export class SampleRepositoryImpl implements SampleRepository {
     // up to this size always decodes; a larger one is refused before being buffered.
     max_text_file_bytes = buffer_constants.MAX_STRING_LENGTH;
     // Vignette counts per TSV source file, see getImportableSampleImagesCount.
-    private vignette_counts = new Map<string, { size: number, mtime_ms: number, count: number }>();
+    // A null count is a source without a readable TSV: the next source is then looked at.
+    private vignette_counts = new Map<string, { size: number, mtime_ms: number, count: number | null }>();
     // Vignette counts being read, per sample source, see getImportableSampleImagesCount.
     private vignette_counts_in_progress = new Map<string, Promise<number>>();
+    // Project folders whose samples are being inspected in the background, see inspectImportableSamplesInBackground.
+    private inspections_in_background = new Set<string>();
     // Operator email problem (null when none) per UVP6 particle archive, see uvp6OperatorEmailProblem.
     private operator_email_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null }>();
 
@@ -1046,7 +1049,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         }
     }
 
-    async listImportableSamples(root_folder_path: string, instrument_model: string, dest_folder: string, project_id: number, inspected?: string[]): Promise<PublicHeaderSampleResponseModel[]> {
+    async listImportableSamples(root_folder_path: string, instrument_model: string, dest_folder: string, project_id: number, inspected?: string[], inspection: 'wait' | 'background' = 'wait'): Promise<PublicHeaderSampleResponseModel[]> {
         // List importable samples from root_folder_path
         const folderPath = path.join(this.base_folder, root_folder_path);
         // Read from folderPath/meta/*header*.txt and return the list of samples
@@ -1076,13 +1079,25 @@ export class SampleRepositoryImpl implements SampleRepository {
 
         const inspected_names = inspected ? new Set(inspected) : null;
         const to_inspect = inspected_names ? not_imported_samples.filter(sample => inspected_names.has(sample.profileId)) : not_imported_samples;
-        const sample_images_counts = await this.getImportableSamplesImagesCount(folderPath, instrument_model, to_inspect);
-        const source_problems = await this.findSourceProblems(
+        // In the background: what reads one archive per sample (vignette count, UVP6 metadata.ini) is
+        // answered from what is already known, and the rest is read after the answer. The import tab
+        // lists every sample of the project, and those reads outlasted the gateway on a first listing
+        // (504 on a mooring of 1000 samples); the tab asks again until nothing is left to read.
+        const in_background = inspection === 'background';
+        const sample_images_counts = in_background
+            ? await this.getKnownImportableSamplesImagesCount(folderPath, instrument_model, to_inspect)
+            : await this.getImportableSamplesImagesCount(folderPath, instrument_model, to_inspect);
+        const { problems: source_problems, unchecked } = await this.findSourceProblems(
             folderPath,
             instrument_model,
             not_imported_samples.map(sample => sample.profileId),
             to_inspect.map(sample => sample.profileId).filter(name => source_samples.includes(name)),
+            in_background,
         );
+        if (in_background) {
+            const to_count = to_inspect.filter(sample => sample_images_counts.get(sample.profileId) === null);
+            if (unchecked.length > 0 || to_count.length > 0) this.inspectImportableSamplesInBackground(folderPath, instrument_model, unchecked, to_count);
+        }
         const header_problems = new Map(ambiguous);
         if (instrument_model.startsWith('UVP5')) {
             // UVP5 positions are converted from degrees.minutes: one that cannot be read so is refused
@@ -1098,7 +1113,7 @@ export class SampleRepositoryImpl implements SampleRepository {
             const other_problem = source_problems.get(sample_name);
             source_problems.set(sample_name, other_problem ? `${problem}, ${other_problem}` : problem);
         }
-        return this.setupSamples(not_imported_samples, source_samples, source_folder, sample_images_counts, source_problems);
+        return this.setupSamples(not_imported_samples, source_samples, source_folder, sample_images_counts, source_problems, new Set(unchecked));
     }
 
     // A profileid on several lines of the meta header is listed once. When those lines differ, which
@@ -1123,18 +1138,24 @@ export class SampleRepositoryImpl implements SampleRepository {
     // Samples the import would refuse after the copy, with the reason. UVP5: the config files shared by
     // every sample of the project, copied at step 2/4 and read at step 3/4. UVP6: the metadata.ini of
     // each inspected sample. Both with the values step 4/4 requires from them.
-    private async findSourceProblems(folderPath: string, instrument_model: string, samples_names: string[], inspected_names: string[]): Promise<Map<string, string>> {
+    // only_known: no metadata.ini is read, the samples whose check is not known yet come back in `unchecked`.
+    private async findSourceProblems(folderPath: string, instrument_model: string, samples_names: string[], inspected_names: string[], only_known = false): Promise<{ problems: Map<string, string>, unchecked: string[] }> {
         const problems = new Map<string, string>();
+        const unchecked: string[] = [];
         if (instrument_model.startsWith('UVP5')) {
             const config_problems = await this.uvp5ConfigProblems(folderPath);
             if (config_problems.length > 0) for (const sample_name of samples_names) problems.set(sample_name, config_problems.join(", "));
         } else if (instrument_model.startsWith('UVP6')) {
-            for (const sample_name of inspected_names) {
-                const problem = await this.uvp6OperatorEmailProblem(folderPath, sample_name);
-                if (problem !== null) problems.set(sample_name, problem);
-            }
+            // One archive per sample when nothing is known yet, like the vignette counts: several at once.
+            const email_problems = await mapWithConcurrency(inspected_names, VIGNETTE_COUNT_CONCURRENCY,
+                (sample_name) => only_known ? this.knownUvp6OperatorEmailProblem(folderPath, sample_name) : this.uvp6OperatorEmailProblem(folderPath, sample_name));
+            inspected_names.forEach((sample_name, index) => {
+                const problem = email_problems[index];
+                if (problem === undefined) unchecked.push(sample_name);
+                else if (problem !== null) problems.set(sample_name, problem);
+            });
         }
-        return problems;
+        return { problems, unchecked };
     }
 
     // The config files UVP5copySamplesToImportFolder copies, with the key whose value fills a required
@@ -1160,7 +1181,8 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
     // Read again only once the archive changes (size or modification time), like the vignette counts:
-    // the import tab lists every sample each time it opens.
+    // the import tab lists every sample each time it opens. An unreadable metadata.ini is remembered
+    // the same way, or a listing that does not wait for the checks would never get this one.
     private async uvp6OperatorEmailProblem(folderPath: string, sample_name: string): Promise<string | null> {
         const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
         const zip_path = path.join(folderPath, archive);
@@ -1172,16 +1194,30 @@ export class SampleRepositoryImpl implements SampleRepository {
         }
         const cached = this.operator_email_checks.get(zip_path);
         if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) return cached.problem;
-        let email: unknown;
+        let problem: string | null;
         try {
-            email = (await this.getSampleFromMetadataIni(path.join(folderPath, 'ecodata'), sample_name)).instrument_operator_email;
+            const email = (await this.getSampleFromMetadataIni(path.join(folderPath, 'ecodata'), sample_name)).instrument_operator_email;
+            problem = isFilledText(email) ? null : `no Operator_email in the HW_CONF section of metadata.ini (${archive})`;
         } catch {
-            return `metadata.ini cannot be read in ${archive}`;
+            problem = `metadata.ini cannot be read in ${archive}`;
         }
-        const problem = isFilledText(email) ? null : `no Operator_email in the HW_CONF section of metadata.ini (${archive})`;
         if (this.operator_email_checks.size >= MAX_CACHED_OPERATOR_EMAIL_CHECKS) this.operator_email_checks.clear();
         this.operator_email_checks.set(zip_path, { size: stat.size, mtime_ms: stat.mtimeMs, problem });
         return problem;
+    }
+
+    // What uvp6OperatorEmailProblem would answer without reading anything, undefined when it has to read.
+    private async knownUvp6OperatorEmailProblem(folderPath: string, sample_name: string): Promise<string | null | undefined> {
+        const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
+        const zip_path = path.join(folderPath, archive);
+        let stat: fs.Stats;
+        try {
+            stat = await fsPromises.stat(zip_path);
+        } catch {
+            return `${archive} not found`;
+        }
+        const cached = this.operator_email_checks.get(zip_path);
+        return cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs ? cached.problem : undefined;
     }
 
     // Why each sample is left out of listImportableSamples. Skips the vignette counts, which read
@@ -1219,9 +1255,33 @@ export class SampleRepositoryImpl implements SampleRepository {
         return (await this.sampleDataSource.getAll(options)).items.map(sample => sample.sample_name);
     }
 
+    // The counts already known, null for the others.
+    private async getKnownImportableSamplesImagesCount(folderPath: string, instrument_model: string, samples: HeaderSampleModel[]): Promise<Map<string, number | null>> {
+        const counts = new Map<string, number | null>();
+        for (const sample of samples) {
+            counts.set(sample.profileId, await this.knownImportableSampleImagesCount(folderPath, instrument_model, sample.profileId));
+        }
+        return counts;
+    }
+
+    // Reads what a listing answered as not known yet: the metadata.ini checks first, quick and deciding
+    // whether a sample can be selected, then the vignette counts. One run per project folder: the tab
+    // asks again every few seconds, and each listing starting its own run would add its reads to those
+    // of the runs before it.
+    private inspectImportableSamplesInBackground(folderPath: string, instrument_model: string, to_check: string[], to_count: HeaderSampleModel[]): void {
+        const key = JSON.stringify([folderPath, instrument_model]);
+        if (this.inspections_in_background.has(key)) return;
+        this.inspections_in_background.add(key);
+        (async () => {
+            await mapWithConcurrency(to_check, VIGNETTE_COUNT_CONCURRENCY, (sample_name) => this.uvp6OperatorEmailProblem(folderPath, sample_name));
+            await this.getImportableSamplesImagesCount(folderPath, instrument_model, to_count);
+        })()
+            .catch((error) => console.log(new Date().toISOString(), "Inspection of the importable samples failed:", error))
+            .finally(() => this.inspections_in_background.delete(key));
+    }
+
     private async getImportableSamplesImagesCount(folderPath: string, instrument_model: string, samples: HeaderSampleModel[]): Promise<Map<string, number>> {
-        // On a first listing nothing is cached yet and each count reads an archive: reading several at
-        // once keeps a large project under the gateway timeout of the server.
+        // Nothing is cached on a first listing and each count reads an archive: several are read at once.
         const counts = await mapWithConcurrency(samples, VIGNETTE_COUNT_CONCURRENCY,
             (sample) => this.getImportableSampleImagesCount(folderPath, instrument_model, sample.profileId));
         return new Map(samples.map((sample, index) => [sample.profileId, counts[index]]));
@@ -1245,24 +1305,7 @@ export class SampleRepositoryImpl implements SampleRepository {
     // time): the import tab, the QC preview and the import all list the samples, and the TSV of a long
     // deployment takes seconds to read.
     private async readImportableSampleImagesCount(folderPath: string, instrument_model: string, sample_name: string): Promise<number> {
-        const tsv_file_name = `ecotaxa_${sample_name}.tsv`;
-        const tsv_pattern = new RegExp(`(^|/)${tsv_file_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
-        const openInZip = (zip_path: string) => async () => (await this.openZipEntry(zip_path, undefined, tsv_pattern)).stream;
-        const sources: { path: string, open: () => Promise<Readable> }[] = [];
-        if (instrument_model.startsWith('UVP6')) {
-            const images_zip_path = path.join(folderPath, 'ecodata', sample_name, `${sample_name}_Images.zip`);
-            sources.push({ path: images_zip_path, open: openInZip(images_zip_path) });
-        } else if (instrument_model.startsWith('UVP5')) {
-            const work_zip_path = path.join(folderPath, 'work', `${sample_name}.zip`);
-            const work_tar_zst_path = path.join(folderPath, 'work', `${sample_name}.tar.zst`);
-            const tsv_file_path = path.join(folderPath, 'work', sample_name, tsv_file_name);
-            sources.push(
-                { path: work_zip_path, open: openInZip(work_zip_path) },
-                { path: work_tar_zst_path, open: async () => (await this.openTarZstEntry(work_tar_zst_path, undefined, tsv_pattern)).stream },
-                { path: tsv_file_path, open: async () => fs.createReadStream(tsv_file_path) },
-            );
-        }
-        for (const source of sources) {
+        for (const source of this.vignetteCountSources(folderPath, instrument_model, sample_name)) {
             let stat: fs.Stats;
             try {
                 stat = await fsPromises.stat(source.path);
@@ -1270,17 +1313,60 @@ export class SampleRepositoryImpl implements SampleRepository {
                 continue;
             }
             const cached = this.vignette_counts.get(source.path);
-            if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) return cached.count;
-            try {
-                const count = await this.countTsvDataLines(await source.open());
-                if (this.vignette_counts.size >= MAX_CACHED_VIGNETTE_COUNTS) this.vignette_counts.clear();
-                this.vignette_counts.set(source.path, { size: stat.size, mtime_ms: stat.mtimeMs, count });
-                return count;
-            } catch {
-                // TSV missing from this source or unreadable: try the next one.
+            if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) {
+                if (cached.count !== null) return cached.count;
+                continue;
             }
+            let count: number | null;
+            try {
+                count = await this.countTsvDataLines(await source.open());
+            } catch {
+                // TSV missing from this source or unreadable: remembered, or a listing that does not wait
+                // for the counts would never get this one, and the next source is tried.
+                count = null;
+            }
+            if (this.vignette_counts.size >= MAX_CACHED_VIGNETTE_COUNTS) this.vignette_counts.clear();
+            this.vignette_counts.set(source.path, { size: stat.size, mtime_ms: stat.mtimeMs, count });
+            if (count !== null) return count;
         }
         return 0;
+    }
+
+    // What readImportableSampleImagesCount would answer without reading anything, null when it has to read.
+    private async knownImportableSampleImagesCount(folderPath: string, instrument_model: string, sample_name: string): Promise<number | null> {
+        for (const source of this.vignetteCountSources(folderPath, instrument_model, sample_name)) {
+            let stat: fs.Stats;
+            try {
+                stat = await fsPromises.stat(source.path);
+            } catch {
+                continue;
+            }
+            const cached = this.vignette_counts.get(source.path);
+            if (!cached || cached.size !== stat.size || cached.mtime_ms !== stat.mtimeMs) return null;
+            if (cached.count !== null) return cached.count;
+        }
+        return 0;
+    }
+
+    private vignetteCountSources(folderPath: string, instrument_model: string, sample_name: string): { path: string, open: () => Promise<Readable> }[] {
+        const tsv_file_name = `ecotaxa_${sample_name}.tsv`;
+        const tsv_pattern = new RegExp(`(^|/)${tsv_file_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+        const openInZip = (zip_path: string) => async () => (await this.openZipEntry(zip_path, undefined, tsv_pattern)).stream;
+        if (instrument_model.startsWith('UVP6')) {
+            const images_zip_path = path.join(folderPath, 'ecodata', sample_name, `${sample_name}_Images.zip`);
+            return [{ path: images_zip_path, open: openInZip(images_zip_path) }];
+        }
+        if (instrument_model.startsWith('UVP5')) {
+            const work_zip_path = path.join(folderPath, 'work', `${sample_name}.zip`);
+            const work_tar_zst_path = path.join(folderPath, 'work', `${sample_name}.tar.zst`);
+            const tsv_file_path = path.join(folderPath, 'work', sample_name, tsv_file_name);
+            return [
+                { path: work_zip_path, open: openInZip(work_zip_path) },
+                { path: work_tar_zst_path, open: async () => (await this.openTarZstEntry(work_tar_zst_path, undefined, tsv_pattern)).stream },
+                { path: tsv_file_path, open: async () => fs.createReadStream(tsv_file_path) },
+            ];
+        }
+        return [];
     }
 
     private getCTDFolderRelativePath(instrument_model: string): string {
@@ -1534,7 +1620,7 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
     // Function to setup samples
-    async setupSamples(meta_header_samples: HeaderSampleModel[], samples: string[], folder: string, sample_images_counts: Map<string, number>, source_problems: Map<string, string> = new Map()): Promise<PublicHeaderSampleResponseModel[]> {
+    async setupSamples(meta_header_samples: HeaderSampleModel[], samples: string[], folder: string, sample_images_counts: Map<string, number | null>, source_problems: Map<string, string> = new Map(), unchecked: Set<string> = new Set()): Promise<PublicHeaderSampleResponseModel[]> {
         // Flag qc samples to false if not in both lists or with a source problem, and add qc message
         const samples_response: PublicHeaderSampleResponseModel[] = [];
         for (const sample of meta_header_samples) {
@@ -1546,9 +1632,11 @@ export class SampleRepositoryImpl implements SampleRepository {
                 station_id: sample.stationId,
                 first_image: sample.firstImage,
                 last_image: sample.endImg,
-                vignette_number: sample_images_counts.get(sample.profileId) ?? 0,
+                // null: not counted yet. A sample that was not inspected has no count to wait for.
+                vignette_number: sample_images_counts.has(sample.profileId) ? sample_images_counts.get(sample.profileId)! : 0,
                 comment: sample.comment,
-                qc_lvl1: in_source_folder && problem === undefined,
+                // null: no problem found so far, but the sample's own metadata has not been read yet.
+                qc_lvl1: !in_source_folder || problem !== undefined ? false : unchecked.has(sample.profileId) ? null : true,
                 qc_lvl1_comment: !in_source_folder ? 'Sample not found in ' + folder + ' folder' : problem ?? ''
             });
         }

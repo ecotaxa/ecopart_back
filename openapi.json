@@ -8064,7 +8064,7 @@
     "/projects/{project_id}/samples/can_be_imported": {
       "get": {
         "summary": "List importable samples",
-        "description": "Returns a list of sample files that can be imported for the given project.\n\n**Meta header read:** `meta/<instrument>_header_<rest of the folder name>.txt`, the legacy EcoPart\nname (e.g. `meta/uvp6_header_sn000171hf_20230720_wcb_1_test.txt` for the folder\n`uvp6_sn000171hf_20230720_wcb_1_test`). Other headers next to it are ignored, and when that file\nis absent the route answers 404 naming it.\n",
+        "description": "Returns a list of sample files that can be imported for the given project.\n\n**Meta header read:** `meta/<instrument>_header_<rest of the folder name>.txt`, the legacy EcoPart\nname (e.g. `meta/uvp6_header_sn000171hf_20230720_wcb_1_test.txt` for the folder\n`uvp6_sn000171hf_20230720_wcb_1_test`). Other headers next to it are ignored, and when that file\nis absent the route answers 404 naming it.\n\n**Per-sample reads:** the answer does not wait for what reads one archive per sample.\n`vignette_number` is `null` for a sample not counted yet, and `qc_lvl1` is `null` for a UVP6\nsample whose `metadata.ini` has not been checked yet. Both are read in the background, checks\nfirst: call the route again every few seconds until neither is `null`. They are kept in\nmemory until the archive changes or the server restarts. The import checks again the samples\nit is asked for.\n",
         "tags": [
           "Samples"
         ],
@@ -8086,13 +8086,48 @@
         ],
         "responses": {
           "200": {
-            "description": "List of importable sample names.",
+            "description": "The samples of the meta header that are not imported yet.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "object",
+                    "properties": {
+                      "sample_name": {
+                        "type": "string"
+                      },
+                      "raw_file_name": {
+                        "type": "string"
+                      },
+                      "station_id": {
+                        "type": "string"
+                      },
+                      "first_image": {
+                        "type": "integer"
+                      },
+                      "last_image": {
+                        "type": "integer"
+                      },
+                      "comment": {
+                        "type": "string"
+                      },
+                      "qc_lvl1": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "Whether the sample can be imported, `null` while not checked yet."
+                      },
+                      "qc_lvl1_comment": {
+                        "type": "string",
+                        "description": "Why it cannot",
+                        "empty otherwise.": null
+                      },
+                      "vignette_number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Vignettes of the sample (data lines of its EcoTaxa TSV), `null` while not counted yet."
+                      }
+                    }
                   }
                 }
               }

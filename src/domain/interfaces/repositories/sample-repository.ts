@@ -16,7 +16,10 @@ export interface SampleRepository {
     ensureFolderExists(root_folder_path: string): Promise<void>;
     // inspected: only these samples have their vignettes counted and their own metadata checked for
     // qc_lvl1, the others report 0 vignettes (all when omitted).
-    listImportableSamples(root_folder_path: string, instrument_model: string, dest_folder: string, project_id: number, inspected?: string[]): Promise<PublicHeaderSampleResponseModel[]>;
+    // inspection 'background': the answer does not wait for what reads one archive per sample. A sample
+    // not counted yet reports vignette_number null, one whose own metadata is not checked yet qc_lvl1
+    // null, and both are read after the answer; 'wait' (default) reads before answering.
+    listImportableSamples(root_folder_path: string, instrument_model: string, dest_folder: string, project_id: number, inspected?: string[], inspection?: 'wait' | 'background'): Promise<PublicHeaderSampleResponseModel[]>;
     // Reason, per sample name, why listImportableSamples leaves it out.
     explainNotImportableSamples(root_folder_path: string, dest_folder: string, project_id: number, samples_names: string[]): Promise<Map<string, string>>;
     UVP6copySamplesToImportFolder(source_folder: string, dest_folder: string, samples_names_to_import: string[], log: TaskLogger): Promise<void>

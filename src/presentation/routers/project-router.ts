@@ -1131,6 +1131,13 @@ export default function ProjectRouter(
      *       name (e.g. `meta/uvp6_header_sn000171hf_20230720_wcb_1_test.txt` for the folder
      *       `uvp6_sn000171hf_20230720_wcb_1_test`). Other headers next to it are ignored, and when that file
      *       is absent the route answers 404 naming it.
+     *
+     *       **Per-sample reads:** the answer does not wait for what reads one archive per sample.
+     *       `vignette_number` is `null` for a sample not counted yet, and `qc_lvl1` is `null` for a UVP6
+     *       sample whose `metadata.ini` has not been checked yet. Both are read in the background, checks
+     *       first: call the route again every few seconds until neither is `null`. They are kept in
+     *       memory until the archive changes or the server restarts. The import checks again the samples
+     *       it is asked for.
      *     tags: [Samples]
      *     security:
      *       - cookieAccessToken: []
@@ -1143,13 +1150,23 @@ export default function ProjectRouter(
      *         description: The project ID.
      *     responses:
      *       200:
-     *         description: List of importable sample names.
+     *         description: The samples of the meta header that are not imported yet.
      *         content:
      *           application/json:
      *             schema:
      *               type: array
      *               items:
-     *                 type: string
+     *                 type: object
+     *                 properties:
+     *                   sample_name: { type: string }
+     *                   raw_file_name: { type: string }
+     *                   station_id: { type: string }
+     *                   first_image: { type: integer }
+     *                   last_image: { type: integer }
+     *                   comment: { type: string }
+     *                   qc_lvl1: { type: boolean, nullable: true, description: "Whether the sample can be imported, `null` while not checked yet." }
+     *                   qc_lvl1_comment: { type: string, description: Why it cannot, empty otherwise. }
+     *                   vignette_number: { type: integer, nullable: true, description: "Vignettes of the sample (data lines of its EcoTaxa TSV), `null` while not counted yet." }
      *       401:
      *         description: Missing or invalid access token.
      *         content:

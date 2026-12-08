@@ -144,7 +144,7 @@ describe("List importable samples Sample Use Case", () => {
             expect(mockPrivilegeRepository.isGranted).toBeCalledWith({ user_id: current_user.user_id, project_id: 1 });
             expect(mockProjectRepository.getProject).toBeCalledWith({ project_id: 1 });
             expect(mockSampleRepository.ensureFolderExists).toBeCalledWith("root_folder_path");
-            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1);
+            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1, undefined, "background");
         });
         test("should return a list of samples if samples are found  for admin without granted acces", async () => {
             const current_user: UserUpdateModel = {
@@ -165,7 +165,7 @@ describe("List importable samples Sample Use Case", () => {
             expect(mockPrivilegeRepository.isGranted).toBeCalledWith({ user_id: current_user.user_id, project_id: 1 });
             expect(mockProjectRepository.getProject).toBeCalledWith({ project_id: 1 });
             expect(mockSampleRepository.ensureFolderExists).toBeCalledWith("root_folder_path");
-            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1);
+            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1, undefined, "background");
 
         });
         test("should return a list of samples if samples are found for non admin with granted acces", async () => {
@@ -187,7 +187,7 @@ describe("List importable samples Sample Use Case", () => {
             expect(mockPrivilegeRepository.isGranted).toBeCalledWith({ user_id: current_user.user_id, project_id: 1 });
             expect(mockProjectRepository.getProject).toBeCalledWith({ project_id: 1 });
             expect(mockSampleRepository.ensureFolderExists).toBeCalledWith("root_folder_path");
-            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1);
+            expect(mockSampleRepository.listImportableSamples).toBeCalledWith("root_folder_path", "UVP5HD", "data_storage/files_system_storage/1", 1, undefined, "background");
 
         });
     });

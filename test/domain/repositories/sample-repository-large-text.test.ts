@@ -188,7 +188,7 @@ describe("reading text from sample archives", () => {
             });
 
             const list = (vignettes_of?: string[]) => repo.listImportableSamples("uvp6_m1", "UVP6LP", path.join(tmp, "storage", "1"), 1, vignettes_of);
-            const vignettes = (samples: { sample_name: string, vignette_number: number }[]) => samples.map(sample => [sample.sample_name, sample.vignette_number]);
+            const vignettes = (samples: { sample_name: string, vignette_number: number | null }[]) => samples.map(sample => [sample.sample_name, sample.vignette_number]);
 
             test("counts only the vignettes asked for, the other samples staying listed", async () => {
                 const open = jest.spyOn(repo as any, "openZipEntry");
@@ -232,12 +232,69 @@ describe("reading text from sample archives", () => {
                 expect(open).toBeCalledTimes(2);
             });
 
-            test("does not keep a failed count", async () => {
+            test("reads again an archive that could not be read once it has changed", async () => {
                 fs.writeFileSync(images_zip("s1"), "not a zip");
                 expect(vignettes(await list(["s1"]))).toEqual([["s1", 0], ["s2", 0]]);
 
                 await writeZip(images_zip("s1"), { "ecotaxa_s1.tsv": TSV });
                 expect(vignettes(await list(["s1"]))).toEqual([["s1", 3], ["s2", 0]]);
+            });
+
+            describe("without waiting for the counts", () => {
+                const listNow = () => repo.listImportableSamples("uvp6_m1", "UVP6LP", path.join(tmp, "storage", "1"), 1, undefined, "background");
+                const countsEnded = async () => {
+                    while ((repo as any).inspections_in_background.size > 0) await new Promise(resolve => setImmediate(resolve));
+                };
+
+                test("answers null for a sample not counted yet, then its count once read in the background", async () => {
+                    const open = jest.spyOn(repo as any, "openZipEntry");
+
+                    expect(vignettes(await listNow())).toEqual([["s1", null], ["s2", null]]);
+                    await countsEnded();
+                    expect(vignettes(await listNow())).toEqual([["s1", 3], ["s2", 3]]);
+                    expect(open).toBeCalledTimes(2);
+                });
+
+                test("starts one background count, whatever the number of listings asked meanwhile", async () => {
+                    let release!: () => void;
+                    const gate = new Promise<void>(resolve => { release = resolve; });
+                    const openZipEntry = (repo as any).openZipEntry.bind(repo);
+                    const open = jest.spyOn(repo as any, "openZipEntry").mockImplementation(async (...args: unknown[]) => {
+                        await gate;
+                        return openZipEntry(...args);
+                    });
+                    const runs = jest.spyOn(repo as any, "getImportableSamplesImagesCount");
+
+                    for (let listing = 0; listing < 3; listing++) expect(vignettes(await listNow())).toEqual([["s1", null], ["s2", null]]);
+                    release();
+                    await countsEnded();
+
+                    expect(runs).toBeCalledTimes(1);
+                    expect(open).toBeCalledTimes(2);
+                    expect(vignettes(await listNow())).toEqual([["s1", 3], ["s2", 3]]);
+                });
+
+                test("ends on 0 for an archive without TSV or unreadable, read once", async () => {
+                    await writeZip(images_zip("s1"), { "other.txt": "no tsv here" });
+                    fs.writeFileSync(images_zip("s2"), "not a zip");
+                    const open = jest.spyOn(repo as any, "openZipEntry");
+
+                    expect(vignettes(await listNow())).toEqual([["s1", null], ["s2", null]]);
+                    await countsEnded();
+                    expect(vignettes(await listNow())).toEqual([["s1", 0], ["s2", 0]]);
+                    await countsEnded();
+                    expect(vignettes(await listNow())).toEqual([["s1", 0], ["s2", 0]]);
+                    expect(open).toBeCalledTimes(2);
+                });
+
+                test("is 0 at once for a sample without images archive", async () => {
+                    fs.rmSync(images_zip("s1"));
+                    const open = jest.spyOn(repo as any, "openZipEntry");
+
+                    expect(vignettes(await listNow())).toEqual([["s1", 0], ["s2", null]]);
+                    await countsEnded();
+                    expect(open).toBeCalledTimes(1);
+                });
             });
         });
     });
