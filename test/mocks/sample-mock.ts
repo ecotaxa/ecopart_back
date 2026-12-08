@@ -66,6 +66,9 @@ export class MockSampleRepository implements SampleRepository {
     createManyEcoTaxaSamples(): Promise<number> {
         throw new Error("Method not implemented for createManyEcoTaxaSamples");
     }
+    setEcoTaxaImportState(): Promise<number> {
+        throw new Error("Method not implemented for setEcoTaxaImportState");
+    }
     listImportableCTDSamples(): Promise<import("../../src/domain/entities/sample").ImportableCTDSampleModel[]> {
         throw new Error("Method not implemented for listImportableCTDSamples");
     }

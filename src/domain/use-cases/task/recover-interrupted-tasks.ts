@@ -1,5 +1,6 @@
 import path from "path";
 import { TaskResponseModel, TasksStatus, TaskType } from "../../entities/task";
+import { EcoTaxaImportStatus } from "../../entities/sample";
 import { TASK_CANCELLED_MESSAGE, TASK_INTERRUPTED_MESSAGE } from "../../constants/task";
 import { TaskRepository } from "../../interfaces/repositories/task-repository";
 import { ProjectRepository } from "../../interfaces/repositories/project-repository";
@@ -64,6 +65,32 @@ export class RecoverInterruptedTasks implements RecoverInterruptedTasksUseCase {
             const removed = await this.removeUncreatedSampleCopies(task, task.task_project_id);
             if (removed.length > 0) await logRemoved(`copies of the samples not created: ${removed.join(", ")}`);
         }
+
+        if (task.task_project_id && task.task_type === TaskType.Import_EcoTaxa) {
+            const stopped = await this.stopFollowedEcoTaxaImport(task, task.task_project_id);
+            if (stopped.length > 0) {
+                await this.taskRepository.logMessage(task.task_log_file_path, `Interrupted task cleanup, EcoTaxa import status set to ERROR for ${stopped.join(", ")}: `
+                    + `they stay marked as imported, as the EcoTaxa job may have gone on after the interruption. Check them in the EcoTaxa project.`).catch(() => undefined);
+            }
+        }
+    }
+
+    // An EcoTaxa import stopped while EcoPart followed its job: its samples would stay IN_PROGRESS for good. They
+    // get ERROR and keep their EcoTaxa job id and imported flag, since the job runs in EcoTaxa and may have ended
+    // well. Returns the names of the samples changed.
+    private async stopFollowedEcoTaxaImport(task: TaskResponseModel, project_id: number): Promise<string[]> {
+        const sample_names = this.taskParams(task).samples;
+        if (!Array.isArray(sample_names)) return [];
+
+        const in_progress: { sample_id: number, sample_name: string }[] = [];
+        for (const sample_name of sample_names) {
+            if (typeof sample_name !== "string") continue;
+            const sample = await this.sampleRepository.getSample({ sample_name, project_id });
+            if (sample?.ecotaxa_import_status_label === EcoTaxaImportStatus.InProgress) in_progress.push(sample);
+        }
+        if (in_progress.length === 0) return [];
+        await this.sampleRepository.setEcoTaxaImportState(in_progress.map(sample => sample.sample_id), { status: EcoTaxaImportStatus.Error });
+        return in_progress.map(sample => sample.sample_name);
     }
 
     // The projects whose storage the task may have written in. A pivot regeneration belongs to no

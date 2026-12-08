@@ -1,4 +1,4 @@
-import { EcoTaxaSampleSummary, MinimalSampleRequestModel, PrivateSampleUpdateModel, PublicSampleModel, SampleIdModel, SampleRequestCreationModel, SampleTypeModel, SampleTypeRequestModel, SampleUpdateModel, VisualQualityCheckStatusModel, VisualQualityCheckStatusRequestModel, } from "../../../domain/entities/sample";
+import { EcoTaxaImportStatusModel, EcoTaxaImportStatusRequestModel, EcoTaxaSampleSummary, MinimalSampleRequestModel, PrivateSampleUpdateModel, PublicSampleModel, SampleIdModel, SampleRequestCreationModel, SampleTypeModel, SampleTypeRequestModel, SampleUpdateModel, VisualQualityCheckStatusModel, VisualQualityCheckStatusRequestModel, } from "../../../domain/entities/sample";
 import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { EcoTaxaHistogramState, EcoTaxaImportedSample, ExploreSampleQuery, ExploreSampleRow, StoredEcoTaxaHistogram, StoredEcoTaxaStats } from "../../../domain/entities/explore";
 import { ProjectStatsSampleRow } from "../../../domain/entities/project-stats";
@@ -15,6 +15,7 @@ export interface SampleDataSource {
     updateMany(sampleData: Partial<SampleUpdateModel>, filter: MinimalSampleRequestModel): Promise<number>;
     getSampleType(sampleType: SampleTypeRequestModel): Promise<SampleTypeModel | null>;
     getVisualQCStatus(visualQCStatus: VisualQualityCheckStatusRequestModel): Promise<VisualQualityCheckStatusModel | null>;
+    getEcoTaxaImportStatus(ecotaxaImportStatus: EcoTaxaImportStatusRequestModel): Promise<EcoTaxaImportStatusModel | null>;
     deleteOneEcoTaxaSample(sample: SampleIdModel): Promise<number>;
     // The light rows of the Explore selection, every matching sample, ordered by id.
     getExploreSamples(query: ExploreSampleQuery): Promise<ExploreSampleRow[]>;

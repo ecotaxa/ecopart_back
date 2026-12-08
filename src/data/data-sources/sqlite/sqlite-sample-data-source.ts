@@ -95,6 +95,7 @@ function mapRowToPublicSample(row: any): PublicSampleModel {
         ctd_latitude: row.ctd_latitude ?? null,
         ctd_longitude: row.ctd_longitude ?? null,
         ctd_import_task_id: row.ctd_import_task_id ?? null,
+        ecotaxa_import_task_id: row.ecotaxa_import_task_id ?? null,
         ctd_description: row.ctd_description ?? null,
         use_ctd_coordinates: !!row.use_ctd_coordinates,
         ctd_importator_name,
@@ -341,7 +342,7 @@ export class SQLiteSampleDataSource implements SampleDataSource {
 
     async deleteOneEcoTaxaSample(sample: SampleIdModel): Promise<number> {
         // reset to null and 0 ecotaxa fields based on sample_id
-        const sql = `UPDATE sample SET ecotaxa_sample_imported = 0, ecotaxa_sample_import_utc_date_time = NULL, ecotaxa_sample_id = NULL, ecotaxa_sample_tsv_file_name = NULL, ecotaxa_sample_local_folder_tsv_path = NULL, ecotaxa_sample_nb_images = NULL, ecotaxa_import_status_id = NULL, ecotaxa_sample_task_id = NULL WHERE sample_id = (?)`;
+        const sql = `UPDATE sample SET ecotaxa_sample_imported = 0, ecotaxa_sample_import_utc_date_time = NULL, ecotaxa_sample_id = NULL, ecotaxa_sample_tsv_file_name = NULL, ecotaxa_sample_local_folder_tsv_path = NULL, ecotaxa_sample_nb_images = NULL, ecotaxa_import_status_id = NULL, ecotaxa_sample_task_id = NULL, ecotaxa_import_task_id = NULL WHERE sample_id = (?)`;
         return await new Promise((resolve, reject) => {
             this.db.run(sql, [sample.sample_id], function (err) {
                 if (err) {

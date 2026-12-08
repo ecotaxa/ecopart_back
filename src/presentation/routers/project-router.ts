@@ -562,7 +562,7 @@ export default function ProjectRouter(
      *       2. Resets the EcoTaxa import state of every sample of the project: `ecotaxa_sample_imported`,
      *          `ecotaxa_import_status_id`, `ecotaxa_sample_import_utc_date_time`, `ecotaxa_sample_id`,
      *          `ecotaxa_sample_tsv_file_name`, `ecotaxa_sample_local_folder_tsv_path`,
-     *          `ecotaxa_sample_nb_images` and `ecotaxa_sample_task_id`.
+     *          `ecotaxa_sample_nb_images`, `ecotaxa_sample_task_id` and `ecotaxa_import_task_id`.
      *       3. Removes the generic EcoPart account from the managers of the EcoTaxa project.
      *
      *       The EcoTaxa project and the data already exported to it are never deleted. Once unlinked,

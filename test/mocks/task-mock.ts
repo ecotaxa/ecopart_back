@@ -48,6 +48,9 @@ export class MockTaskRepository implements TaskRepository {
     toPublicTask(): PublicTaskResponseModel {
         throw new Error("Method not implemented for toPublicTask");
     }
+    setTaskEcoTaxaJob(): Promise<void> {
+        throw new Error("Method not implemented for setTaskEcoTaxaJob");
+    }
     cancelTask(): Promise<void> {
         throw new Error("Method not implemented for cancelTask");
     }

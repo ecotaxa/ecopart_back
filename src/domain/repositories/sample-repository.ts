@@ -6,7 +6,7 @@ import { SampleDataSource } from "../../data/interfaces/data-sources/sample-data
 // import { PreparedSearchOptions, SearchResult } from "../entities/search";
 // import { SampleRepository } from "../interfaces/repositories/sample-repository";
 
-import { ComputeVignettesModel, EcoTaxaSampleSummary, HeaderSampleModel, ImportableCTDSampleModel, MetadataIniSampleModel, MinimalSampleRequestModel, PublicHeaderSampleResponseModel, PublicImportableEcoTaxaSampleResponseModel, PublicSampleModel, RawFileCategory, SampleFromConfigurationDataModel, SampleFromCruiseInfoModel, SampleFromInstallConfigModel, SampleFromMetaHeaderModel, SampleFromWorkDatfileModel, SampleFromWorkHDRModel, SampleIdModel, SampleRequestCreationModel, SampleRequestModel, SampleTypeModel, SampleTypeRequestModel, SampleUpdateModel, VisualQualityCheckStatusModel, VisualQualityCheckStatusRequestModel, SampleParticleStats, Uvp5WorkFilesCheckModel } from "../entities/sample";
+import { ComputeVignettesModel, EcoTaxaImportStateModel, EcoTaxaSampleSummary, HeaderSampleModel, ImportableCTDSampleModel, MetadataIniSampleModel, MinimalSampleRequestModel, PublicHeaderSampleResponseModel, PublicImportableEcoTaxaSampleResponseModel, PublicSampleModel, RawFileCategory, SampleFromConfigurationDataModel, SampleFromCruiseInfoModel, SampleFromInstallConfigModel, SampleFromMetaHeaderModel, SampleFromWorkDatfileModel, SampleFromWorkHDRModel, SampleIdModel, SampleRequestCreationModel, SampleRequestModel, SampleTypeModel, SampleTypeRequestModel, SampleUpdateModel, VisualQualityCheckStatusModel, VisualQualityCheckStatusRequestModel, SampleParticleStats, Uvp5WorkFilesCheckModel } from "../entities/sample";
 import { IMAGE_FLAG_EMPTY_IMAGE, IMAGE_FLAG_LIGHT_ON, IMAGE_FLAG_OVER_EXPOSED, ParticleDataFlag, PerImageColumns, PerImageRecord, SampleSourceQcMetadata, PerImageReadOptions } from "../entities/sample-qc-graph";
 import { PerImageColumnsBuilder } from "../utils/per-image-columns";
 import { PreparedSearchOptions, SearchResult } from "../entities/search";
@@ -2127,6 +2127,7 @@ export class SampleRepositoryImpl implements SampleRepository {
             "ecotaxa_sample_local_folder_tsv_path",
             "ecotaxa_sample_nb_images",
             "ecotaxa_sample_task_id",
+            "ecotaxa_import_task_id",
             "ctd_imported",
             "ctd_station_id",
             "ctd_file_extension",
@@ -2177,6 +2178,7 @@ export class SampleRepositoryImpl implements SampleRepository {
             "ecotaxa_sample_local_folder_tsv_path",
             "ecotaxa_sample_nb_images",
             "ecotaxa_sample_task_id",
+            "ecotaxa_import_task_id",
             "ctd_imported",
             "ctd_station_id",
             "ctd_file_extension",
@@ -3176,7 +3178,8 @@ export class SampleRepositoryImpl implements SampleRepository {
                 ecotaxa_sample_tsv_file_name: undefined,
                 ecotaxa_sample_local_folder_tsv_path: undefined,
                 ecotaxa_sample_nb_images: undefined,
-                ecotaxa_sample_task_id: undefined
+                ecotaxa_sample_task_id: undefined,
+                ecotaxa_import_task_id: undefined
             }
             const nb_updated = await this.standardUpdateSample(sample_update);
             updated_sample_nb += nb_updated;
@@ -3189,6 +3192,22 @@ export class SampleRepositoryImpl implements SampleRepository {
         for (const sample of samples) {
             const nb_updated = await this.standardUpdateSample(sample);
             updated_sample_nb += nb_updated;
+        }
+        return updated_sample_nb;
+    }
+
+    // Where the EcoTaxa import of these samples stands: status, EcoTaxa job id and EcoPart task, an undefined id kept
+    async setEcoTaxaImportState(sample_ids: number[], state: EcoTaxaImportStateModel): Promise<number> {
+        const import_status = await this.sampleDataSource.getEcoTaxaImportStatus({ ecotaxa_import_status_label: state.status });
+        if (!import_status) throw new Error("Cannot find EcoTaxa import status");
+        let updated_sample_nb = 0;
+        for (const sample_id of sample_ids) {
+            updated_sample_nb += await this.standardUpdateSample({
+                sample_id,
+                ecotaxa_import_status_id: import_status.ecotaxa_import_status_id,
+                ...(state.ecotaxa_job_id !== undefined ? { ecotaxa_sample_task_id: state.ecotaxa_job_id } : {}),
+                ...(state.ecotaxa_import_task_id !== undefined ? { ecotaxa_import_task_id: state.ecotaxa_import_task_id } : {}),
+            });
         }
         return updated_sample_nb;
     }

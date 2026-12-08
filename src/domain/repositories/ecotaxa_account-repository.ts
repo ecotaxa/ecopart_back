@@ -1129,7 +1129,8 @@ export class EcotaxaAccountRepositoryImpl implements EcotaxaAccountRepository {
         samples_to_import: PublicImportableEcoTaxaSampleResponseModel[],
         project: ProjectResponseModel,
         log: TaskLogger = async () => undefined,
-        on_job_progress: (progress_pct: number | null, progress_msg: string | null) => Promise<void> = async () => undefined
+        on_job_progress: (progress_pct: number | null, progress_msg: string | null) => Promise<void> = async () => undefined,
+        on_job_started: (job_id: number | string) => Promise<void> = async () => undefined
     ): Promise<string[]> {
         const ecotaxa_instance_id = project.ecotaxa_instance_id as number;
         const ecotaxa_project_id = project.ecotaxa_project_id as number;
@@ -1178,6 +1179,7 @@ export class EcotaxaAccountRepositoryImpl implements EcotaxaAccountRepository {
         );
 
         await log(`EcoTaxa import job ${job_id} started on the folder ${destFolderAbsPath}`);
+        await on_job_started(job_id);
 
         // 6) Poll until done
         await this.pollJobUntilDone(ecotaxa_instance.ecotaxa_instance_url, ecotaxa_account.ecotaxa_account_token, job_id, { intervalMs: 2500, stallMinutes: 30, onProgress: on_job_progress });

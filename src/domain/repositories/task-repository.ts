@@ -403,7 +403,20 @@ export class TaskRepositoryImpl implements TaskRepository {
         const public_task: Partial<TaskResponseModel> = { ...task };
         delete public_task.task_log_file_path;
         delete public_task.task_log_purged_utc_date_time;
-        return { ...public_task, task_log_expiration_utc_date_time: this.logExpiration(task) } as PublicTaskResponseModel;
+        delete public_task.task_ecotaxa_instance_url;
+        return { ...public_task, task_log_expiration_utc_date_time: this.logExpiration(task), task_ecotaxa_job_url: this.ecotaxaJobUrl(task) } as PublicTaskResponseModel;
+    }
+
+    // The page of the EcoTaxa job in EcoTaxa (gui/job/show/<id>), which EcoTaxa shows to the job owner, here
+    // the generic EcoPart account, and to the EcoTaxa administrators only
+    private ecotaxaJobUrl(task: TaskResponseModel): string | null {
+        if (task.task_ecotaxa_job_id === null || task.task_ecotaxa_job_id === undefined || !task.task_ecotaxa_instance_url) return null;
+        return `${task.task_ecotaxa_instance_url.replace(/\/+$/, "")}/gui/job/show/${task.task_ecotaxa_job_id}`;
+    }
+
+    // The EcoTaxa job a task started, on the given EcoTaxa instance
+    async setTaskEcoTaxaJob(task_id: number, ecotaxa_instance_id: number, ecotaxa_job_id: number): Promise<void> {
+        await this.taskDataSource.updateOne({ task_id, task_ecotaxa_instance_id: ecotaxa_instance_id, task_ecotaxa_job_id: ecotaxa_job_id });
     }
 
     // Date from which only the warnings of the log of a task are kept, null while it is kept whole: only

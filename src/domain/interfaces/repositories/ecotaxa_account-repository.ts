@@ -13,7 +13,7 @@ export interface EcotaxaAccountRepository {
     api_ecotaxa_delete_objects(baseUrl: string, token: string, objectIds: number[]): Promise<void>;
     api_delete_ecotaxa_project(baseUrl: string, token: string, ecotaxa_project_id: number): Promise<void>;
     // log receives each step, on_job_progress the progress of the EcoTaxa import job each time it changes.
-    importEcoTaxaSamplesInEcoTaxa(samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], project: ProjectResponseModel, log?: TaskLogger, on_job_progress?: (progress_pct: number | null, progress_msg: string | null) => Promise<void>): Promise<string[]>;
+    importEcoTaxaSamplesInEcoTaxa(samples_to_import: PublicImportableEcoTaxaSampleResponseModel[], project: ProjectResponseModel, log?: TaskLogger, on_job_progress?: (progress_pct: number | null, progress_msg: string | null) => Promise<void>, on_job_started?: (job_id: number | string) => Promise<void>): Promise<string[]>;
     deleteEcopartUserFromEcotaxaProject(current_project: ProjectResponseModel, project_to_update_model: PublicProjectUpdateModel): Promise<void>;
     linkEcotaxaAndEcopartProject(public_project: PublicProjectRequestCreationModel): Promise<{ ecotaxa_project_id: number, ecotaxa_project_name: string }>;
     createEcotaxaProject(ecopart_project: PublicProjectRequestCreationModel): Promise<number>;

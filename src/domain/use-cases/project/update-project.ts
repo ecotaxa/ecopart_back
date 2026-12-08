@@ -202,6 +202,7 @@ export class UpdateProject implements UpdateProjectUseCase {
                     ecotaxa_sample_local_folder_tsv_path: null,
                     ecotaxa_sample_nb_images: null,
                     ecotaxa_sample_task_id: null,
+                    ecotaxa_import_task_id: null,
                 },
                 { project_id: public_project_to_update.project_id }
             );

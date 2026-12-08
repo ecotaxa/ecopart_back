@@ -195,10 +195,12 @@ components:
           description: Parent project ID.
         ecotaxa_import_status_id:
           type: integer
-          description: EcoTaxa import status ID.
+          nullable: true
+          description: Status ID of the EcoTaxa import job of the sample.
         ecotaxa_import_status_label:
           type: string
-          description: EcoTaxa import status label.
+          nullable: true
+          description: Status of the EcoTaxa import job of the sample, `IN_PROGRESS`, `SUCCESS` or `ERROR` (the last import attempt failed, `ecotaxa_sample_imported` is false). Null for a sample never sent to EcoTaxa by EcoPart.
         ecotaxa_sample_imported:
           type: boolean
           description: Whether the sample has been imported to EcoTaxa.
@@ -225,7 +227,11 @@ components:
         ecotaxa_sample_task_id:
           type: integer
           nullable: true
-          description: ID of the task that imported the sample into EcoTaxa (see `GET /projects/{project_id}/tasks/{task_id}`).
+          description: EcoTaxa ID of the EcoTaxa import job of the sample (an EcoTaxa job, not an EcoPart task), kept when the job failed.
+        ecotaxa_import_task_id:
+          type: integer
+          nullable: true
+          description: ID of the IMPORT_ECO_TAXA task that sent the sample to EcoTaxa (see `GET /projects/{project_id}/tasks/{task_id}`), kept when it failed. Null once the task is deleted.
         ctd_imported:
           type: boolean
           description: Whether a CTD file is imported for the sample. All other `ctd_*` fields are null when false.
