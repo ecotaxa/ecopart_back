@@ -144,6 +144,7 @@ export function projectStatsSample(overrides: Partial<ProjectStatsSampleRow> = {
         instrument_settings_acq_gain: 1,
         instrument_settings_acq_threshold: 21,
         instrument_settings_acq_exposure: 800,
+        instrument_settings_acq_frequency_hz: 20,
         ...overrides,
     };
 }

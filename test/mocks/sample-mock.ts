@@ -150,6 +150,12 @@ export class MockSampleRepository implements SampleRepository {
     updateParticleStats(): Promise<number> {
         throw new Error("Method not implemented for updateParticleStats");
     }
+    readAcquisitionFrequency(): Promise<number | null> {
+        throw new Error("Method not implemented for readAcquisitionFrequency");
+    }
+    updateAcquisitionFrequency(): Promise<number> {
+        throw new Error("Method not implemented for updateAcquisitionFrequency");
+    }
     getEcoTaxaStats(): Promise<StoredEcoTaxaStats[]> {
         throw new Error("Method not implemented for getEcoTaxaStats");
     }

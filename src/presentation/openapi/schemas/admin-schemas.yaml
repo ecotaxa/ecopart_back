@@ -419,6 +419,22 @@ components:
           default: false
           description: Also recompute the samples that already have their particle statistics.
 
+    ReadAcquisitionFrequenciesRequest:
+      type: object
+      description: Samples whose acquisition frequency the task reads from their stored files (POST /admin/samples/acquisition-frequency).
+      properties:
+        project_ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Projects whose samples are read. Empty or absent = every project; an unknown id is skipped.
+          example: [12, 14]
+        force:
+          type: boolean
+          default: false
+          description: Also read again the samples that already have their acquisition frequency.
+
     # ────────────────────────── pivot regeneration ──────────────────────────
     RegenerateAllPivotsRequest:
       type: object

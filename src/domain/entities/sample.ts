@@ -44,6 +44,7 @@ export interface SampleRequestCreationModel {
     instrument_settings_acq_shutter_speed?: number | undefined;               // UVP5SD code (always 12 = 1/10000 s) per Marc — current code populates from HDR Exposure, see follow-up #8
     instrument_settings_acq_exposure?: number | undefined;                    // UVP5HD/UVP6 shutter in µs per Marc — current code populates from HDR ShutterSpeed, see follow-up #8
     instrument_settings_integration_time?: number;               // Integration time in seconds (UVP5 TIME-mode samples, from meta file)
+    instrument_settings_acq_frequency_hz?: number | null;        // Acquisition frequency configured on the instrument, in Hz (UVP5 HDR `Frequence`, a maximum; UVP6 ACQ_CONF `Acquisition_frequency`), null when unknown
 
     nb_vignettes: number;                                   // Number of vignettes at import time
     nb_black: number;                                       // Number of black (lights-off) images at import — noise reference
@@ -198,6 +199,7 @@ export interface SampleRequestModel {
     instrument_settings_acq_shutter_speed?: number | undefined;
     instrument_settings_acq_exposure?: number | undefined;
     instrument_settings_integration_time?: number;
+    instrument_settings_acq_frequency_hz?: number | null;
 
     visual_qc_validator_user_id?: number;                      // Quality check validator user identifier
     sample_type_id?: number;                                      // Sample type depth or time
@@ -407,6 +409,7 @@ export interface MetadataIniSampleModel {
     instrument_settings_acq_shutter_speed: number | undefined;
     instrument_settings_acq_exposure: number | undefined;
     instrument_settings_integration_time?: number;
+    instrument_settings_acq_frequency_hz: number | null;                     // ACQ_CONF.Acquisition_frequency (Hz)
 }
 
 /* FOR export */
@@ -457,7 +460,8 @@ export interface SampleFromWorkHDRModel {
     instrument_settings_vignette_minimum_area_pixels: number,                   // SMzoo — minimum vignette AREA in pixels²
 
     instrument_settings_acq_shutter_speed: number | undefined,                  // HDR Exposure (currently — see follow-up #8 about a likely swap)
-    instrument_settings_acq_exposure: number | undefined                        // HDR ShutterSpeed (currently — see follow-up #8 about a likely swap)
+    instrument_settings_acq_exposure: number | undefined,                       // HDR ShutterSpeed (currently — see follow-up #8 about a likely swap)
+    instrument_settings_acq_frequency_hz: number | null                         // Frequence, the maximum acquisition frequency (Hz)
 }
 export interface SampleFromCruiseInfoModel {
     instrument_operator_email: string,            // op_email

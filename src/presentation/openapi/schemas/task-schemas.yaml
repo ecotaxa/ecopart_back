@@ -24,6 +24,7 @@ components:
             - EXPORT_RAW
             - REGENERATE_PIVOT
             - COMPUTE_PARTICLE_STATS
+            - READ_ACQUISITION_FREQUENCY
           example: "IMPORT"
         task_status_id:
           type: integer

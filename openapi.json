@@ -618,6 +618,29 @@
           }
         }
       },
+      "ReadAcquisitionFrequenciesRequest": {
+        "type": "object",
+        "description": "Samples whose acquisition frequency the task reads from their stored files (POST /admin/samples/acquisition-frequency).",
+        "properties": {
+          "project_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Projects whose samples are read. Empty or absent = every project; an unknown id is skipped.",
+            "example": [
+              12,
+              14
+            ]
+          },
+          "force": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also read again the samples that already have their acquisition frequency."
+          }
+        }
+      },
       "RegenerateAllPivotsRequest": {
         "type": "object",
         "description": "Projects whose pivots the task regenerates (POST /admin/samples/pivots/regenerate).",
@@ -2929,6 +2952,13 @@
           "unfiltered_uvp5hd": {
             "type": "boolean",
             "description": "A UVP5HD project whose data were not declared filtered before import."
+          },
+          "acquisition_frequencies": {
+            "type": "array",
+            "description": "The acquisition frequencies configured on the instrument for the samples of the project, one entry per frequency, the earliest sampled first; the samples without a known frequency come last. A recap, not a warning: a frequency changed during a deployment is a choice.",
+            "items": {
+              "$ref": "#/components/schemas/ProjectStatsAcquisitionFrequency"
+            }
           }
         },
         "required": [
@@ -2940,6 +2970,40 @@
           "nb_instrument_parameter_mismatches",
           "nb_suspicious_dates",
           "nb_suspicious_pressures"
+        ]
+      },
+      "ProjectStatsAcquisitionFrequency": {
+        "type": "object",
+        "properties": {
+          "frequency_hz": {
+            "type": "number",
+            "nullable": true,
+            "description": "Configured acquisition frequency in Hz; null for the samples whose files give none, or read before it was stored.",
+            "example": 0.1
+          },
+          "nb_samples": {
+            "type": "integer",
+            "description": "Samples acquired at this frequency.",
+            "example": 120
+          },
+          "first_sampling_utc_date_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Sampling date of the earliest of these samples; null when none has a readable date."
+          },
+          "last_sampling_utc_date_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Sampling date of the latest of these samples; null when none has a readable date."
+          }
+        },
+        "required": [
+          "frequency_hz",
+          "nb_samples",
+          "first_sampling_utc_date_time",
+          "last_sampling_utc_date_time"
         ]
       },
       "ProjectStatsEcoTaxa": {
@@ -3544,6 +3608,12 @@
             "type": "number",
             "description": "Integration time in seconds (UVP5 Time samples, from the meta file). Omitted when not set."
           },
+          "instrument_settings_acq_frequency_hz": {
+            "type": "number",
+            "nullable": true,
+            "description": "Acquisition frequency configured on the instrument, in Hz. UVP5 `work/HDR*.txt` `Frequence`, which the file comments as a maximum; UVP6 `metadata.ini` `ACQ_CONF.Acquisition_frequency`, the frequency within a burst. Null when the files give none, or for a sample imported before it was stored and not read since (POST /admin/samples/acquisition-frequency).",
+            "example": 25
+          },
           "nb_vignettes": {
             "type": "integer",
             "description": "Number of vignettes at import time."
@@ -3762,7 +3832,8 @@
               "IMPORT_ECO_TAXA",
               "EXPORT_RAW",
               "REGENERATE_PIVOT",
-              "COMPUTE_PARTICLE_STATS"
+              "COMPUTE_PARTICLE_STATS",
+              "READ_ACQUISITION_FREQUENCY"
             ],
             "example": "IMPORT"
           },
@@ -4285,6 +4356,92 @@
           },
           "404": {
             "description": "The task could not be created (task type or status not found, task not found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/samples/acquisition-frequency": {
+      "post": {
+        "summary": "Read the acquisition frequency of samples from their stored files (admin only)",
+        "description": "Starts an asynchronous task (returns a Task immediately; poll the task for progress) that reads\nthe acquisition frequency configured on the instrument from the files stored for each sample,\nand stores it in `instrument_settings_acq_frequency_hz`: UVP5 `work/HDR*.txt` `Frequence` (the\nfile comments it as a maximum), UVP6 `metadata.ini` `ACQ_CONF.Acquisition_frequency` (the\nfrequency within a burst; the pauses between the bursts of a time series are in no file read).\nA file without a positive value leaves it empty.\n\nThe import stores it; this endpoint covers the samples imported before. Without `project_ids`,\nevery project is considered; an unknown project id is skipped. A sample that already has its\nfrequency is kept, unless `force` is true. A sample of an instrument other than UVP5 or UVP6 is\nskipped. A failing sample does not stop the others: the task finishes with the number of samples\nread, skipped and failed. Reserved to administrators; the task belongs to no project.\n",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAcquisitionFrequenciesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acquisition frequency task created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated user is not allowed (not an admin, or account cannot be used).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The task could not be created (task not found).",
             "content": {
               "application/json": {
                 "schema": {

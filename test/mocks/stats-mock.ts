@@ -3,6 +3,7 @@ import { StatsRepository } from "../../src/domain/interfaces/repositories/stats-
 import { GetStatsUseCase } from "../../src/domain/interfaces/use-cases/admin/get-stats";
 import { ComputeParticleStatsUseCase } from "../../src/domain/interfaces/use-cases/sample/compute-particle-stats";
 import { RegenerateAllPivotsUseCase } from "../../src/domain/interfaces/use-cases/sample/regenerate-all-pivots";
+import { ReadAcquisitionFrequenciesUseCase } from "../../src/domain/interfaces/use-cases/sample/read-acquisition-frequencies";
 import { PublicTaskResponseModel } from "../../src/domain/entities/task";
 
 export class MockStatsRepository implements StatsRepository {
@@ -24,6 +25,12 @@ export class MockComputeParticleStatsUseCase implements ComputeParticleStatsUseC
 }
 
 export class MockRegenerateAllPivotsUseCase implements RegenerateAllPivotsUseCase {
+    execute(): Promise<PublicTaskResponseModel> {
+        throw new Error("Method not implemented : execute");
+    }
+}
+
+export class MockReadAcquisitionFrequenciesUseCase implements ReadAcquisitionFrequenciesUseCase {
     execute(): Promise<PublicTaskResponseModel> {
         throw new Error("Method not implemented : execute");
     }

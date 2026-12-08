@@ -121,6 +121,7 @@ import { GetProjectStats } from './domain/use-cases/project/get-project-stats'
 import { GetProjectsQcStates } from './domain/use-cases/project/get-projects-qc-states'
 import { ComputeParticleStats } from './domain/use-cases/sample/compute-particle-stats'
 import { RegenerateAllPivots } from './domain/use-cases/sample/regenerate-all-pivots'
+import { ReadAcquisitionFrequencies } from './domain/use-cases/sample/read-acquisition-frequencies'
 import { BroadcastMessageRepositoryImpl } from './domain/repositories/broadcast_message-repository'
 import { GetBroadcastMessage } from './domain/use-cases/broadcast_message/get-broadcast-message'
 import { SetBroadcastMessage } from './domain/use-cases/broadcast_message/set-broadcast-message'
@@ -495,7 +496,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new MiddlewareAdminValidation(),
         new GetStats(user_repo, stats_repo),
         new ComputeParticleStats(user_repo, project_repo, sample_repo, task_repo),
-        new RegenerateAllPivots(user_repo, project_repo, sample_repo, task_repo)
+        new RegenerateAllPivots(user_repo, project_repo, sample_repo, task_repo),
+        new ReadAcquisitionFrequencies(user_repo, project_repo, sample_repo, task_repo),
     ))
     server.use("/broadcast_messages", BroadcastMessageRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),

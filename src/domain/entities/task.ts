@@ -21,6 +21,8 @@ export enum TaskType {
     Regenerate_Pivot = "REGENERATE_PIVOT",
     // Particle counts and extreme areas of the samples imported before they were stored (POST /admin/samples/particle-stats).
     Compute_Particle_Stats = "COMPUTE_PARTICLE_STATS",
+    // The acquisition frequency of the samples imported before it was stored (POST /admin/samples/acquisition-frequency).
+    Read_Acquisition_Frequency = "READ_ACQUISITION_FREQUENCY",
     Delete_Sample = "DELETE_SAMPLE",
     Delete_Project = "DELETE_PROJECT",
 }

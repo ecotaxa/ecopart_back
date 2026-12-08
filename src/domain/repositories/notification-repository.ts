@@ -15,6 +15,7 @@ const TASK_LABELS: { [key in TaskType]: string } = {
     [TaskType.Export_Raw]: "Raw export",
     [TaskType.Regenerate_Pivot]: "Pivot regeneration",
     [TaskType.Compute_Particle_Stats]: "Particle statistics computation",
+    [TaskType.Read_Acquisition_Frequency]: "Acquisition frequency reading",
     [TaskType.Delete_Sample]: "Sample deletion",
     [TaskType.Delete_Project]: "Project deletion",
 };

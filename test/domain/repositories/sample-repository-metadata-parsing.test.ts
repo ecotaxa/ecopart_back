@@ -18,6 +18,7 @@ Shutter=52
 Threshold=20
 
 [ACQ_CONF]
+Acquisition_frequency=2.000
 Appendices_ratio=1.5
 Limit_lpm_detection_size=10
 Operator_email=peter.lambert@noc.ac.uk
@@ -70,6 +71,18 @@ describe("parseIniContent (UVP6 metadata.ini)", () => {
 
         expect(sample.instrument_settings_acq_exposure).toBe(52);
         expect(sample.instrument_settings_acq_shutter_speed).toBeUndefined();
+    });
+
+    test("ACQ_CONF.Acquisition_frequency is the acquisition frequency in Hz : ok", () => {
+        expect(repo.parseIniContent(UVP6_METADATA_INI).instrument_settings_acq_frequency_hz).toBe(2);
+        expect(repo.parseIniContent(UVP6_METADATA_INI.replace("Acquisition_frequency=2.000", "Acquisition_frequency=0.100")).instrument_settings_acq_frequency_hz).toBe(0.1);
+    });
+
+    test("a missing, blank, nan or zero Acquisition_frequency : stored NULL, never 0", () => {
+        for (const line of ["", "Acquisition_frequency=", "Acquisition_frequency=nan", "Acquisition_frequency=0"]) {
+            const ini = UVP6_METADATA_INI.replace("Acquisition_frequency=2.000\n", line === "" ? "" : `${line}\n`);
+            expect(repo.parseIniContent(ini).instrument_settings_acq_frequency_hz).toBeNull();
+        }
     });
 
     test("integrationtime is read from [sample_metadata] and tolerates the `nan` placeholder", () => {
@@ -207,6 +220,9 @@ ShutterSpeed=12
 Gain=6
 Threshold=512
 
+; Frequence max (1-20 Hz)
+Frequence= 20
+
 [Processing]
 Thresh=21
 SMbase=0
@@ -243,6 +259,27 @@ Ratio=3
         expect(sample.instrument_settings_acq_choice).toBe(1);
         expect(sample.instrument_settings_acq_vignette_roi_enlargement_ratio).toBe(3);
         expect(sample.instrument_settings_acq_erase_border).toBe(0);
+    });
+});
+
+describe("parseWorkHDR acquisition frequency", () => {
+    const HDR = `[General]
+TaskType= 2
+Gain= 200
+; Frequence max (1-20 Hz)
+Frequence= 20
+
+[Processing]
+Thresh= 3
+`;
+
+    test("Frequence is the acquisition frequency in Hz, its comment line ignored : ok", () => {
+        expect(repo.parseWorkHDR(HDR).instrument_settings_acq_frequency_hz).toBe(20);
+        expect(repo.parseWorkHDR(HDR.replace("Frequence= 20", "Frequence= 6")).instrument_settings_acq_frequency_hz).toBe(6);
+    });
+
+    test("an HDR without Frequence : stored NULL", () => {
+        expect(repo.parseWorkHDR(HDR.replace("Frequence= 20\n", "")).instrument_settings_acq_frequency_hz).toBeNull();
     });
 });
 
