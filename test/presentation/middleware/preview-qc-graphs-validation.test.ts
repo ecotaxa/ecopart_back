@@ -2,7 +2,7 @@ import express, { Request, Response } from "express";
 import request from "supertest";
 
 import { MiddlewareSampleValidation } from "../../../src/presentation/middleware/sample-validation";
-import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../src/domain/use-cases/sample/preview-samples-qc-graphs";
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../src/domain/constants/qc-preview";
 
 // The QC preview is requested page by page: the validation refuses a list longer than one page
 // before the use case reads any file.

@@ -9,15 +9,10 @@ import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { PreviewSamplesQcGraphsUseCase } from "../../interfaces/use-cases/sample/preview-samples-qc-graphs";
 import { buildSampleQcGraphs } from "./qc-graphs-builder";
 import { effectiveDepthOffset } from "../../utils/depth-offset";
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../constants/qc-preview";
 
 // Status label for a sample that has not been imported yet (no DB row, no visual_qc_status).
 const NOT_IMPORTED_LABEL = "NOT_IMPORTED";
-
-// At most this many samples per request. The samples of a request are read one after the other
-// (11–17 s for a UVP5 sample), so a large batch outlives the reverse proxy timeout and the operator
-// only gets an error: callers ask for the graphs page by page instead.
-export const QC_PREVIEW_MAX_SAMPLES = 10;
-export const TOO_MANY_SAMPLES_TO_PREVIEW_ERROR = `Too many samples to preview at once, at most ${QC_PREVIEW_MAX_SAMPLES}: request the QC graphs page by page`;
 
 export class PreviewSamplesQcGraphs implements PreviewSamplesQcGraphsUseCase {
     userRepository: UserRepository;

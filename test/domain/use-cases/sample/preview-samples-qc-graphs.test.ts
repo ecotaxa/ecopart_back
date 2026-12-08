@@ -8,7 +8,8 @@ import { MockUserRepository } from "../../../mocks/user-mock";
 import { MockSampleRepository } from "../../../mocks/sample-mock";
 import { MockProjectRepository } from "../../../mocks/project-mock";
 import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
-import { PreviewSamplesQcGraphs, QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../../src/domain/use-cases/sample/preview-samples-qc-graphs";
+import { PreviewSamplesQcGraphs } from "../../../../src/domain/use-cases/sample/preview-samples-qc-graphs";
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../../src/domain/constants/qc-preview";
 import { toPerImageColumns } from "../../../../src/domain/utils/per-image-columns";
 
 let mockUserRepository: UserRepository;

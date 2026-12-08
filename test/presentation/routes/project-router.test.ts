@@ -42,7 +42,7 @@ import { ImportCTDSamplesUseCase } from "../../../src/domain/interfaces/use-case
 import { ListImportedCTDSamplesUseCase } from "../../../src/domain/interfaces/use-cases/ctd_sample/list-imported-ctd-samples";
 import { DeleteImportedCTDSamplesUseCase } from "../../../src/domain/interfaces/use-cases/ctd_sample/delete-imported-ctd-samples";
 import { TOO_MANY_IMAGES_ERROR } from "../../../src/domain/utils/per-image-columns"
-import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../src/domain/use-cases/sample/preview-samples-qc-graphs"
+import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from "../../../src/domain/constants/qc-preview"
 
 class MockMiddlewareAuth implements MiddlewareAuth {
     auth(req: Request, __: Response, next: NextFunction): void {

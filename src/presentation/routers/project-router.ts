@@ -37,7 +37,7 @@ import { MigrateEcotaxaProjectUseCase } from '../../domain/interfaces/use-cases/
 
 import { CustomRequest } from '../../domain/entities/auth'
 import { TOO_MANY_IMAGES_ERROR } from '../../domain/utils/per-image-columns'
-import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/use-cases/sample/preview-samples-qc-graphs'
+import { TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/constants/qc-preview'
 import { IMiddlewareSampleValidation } from '../interfaces/middleware/sample-validation'
 
 // What SearchProjects throws for a managers, members or granted_users filter that is not a user id or a list of them

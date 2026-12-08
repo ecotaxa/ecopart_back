@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { validationResult, query, body } from 'express-validator';
 //check
 import { IMiddlewareSampleValidation } from '../interfaces/middleware/sample-validation';
-import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/use-cases/sample/preview-samples-qc-graphs';
+import { QC_PREVIEW_MAX_SAMPLES, TOO_MANY_SAMPLES_TO_PREVIEW_ERROR } from '../../domain/constants/qc-preview';
 
 
 export class MiddlewareSampleValidation implements IMiddlewareSampleValidation {
