@@ -246,13 +246,13 @@ describe("ExportRouter — POST /exports/binned", () => {
 
         const response = await request(server)
             .post("/exports/binned")
-            .send({ sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet" });
+            .send({ sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true });
 
         expect(response.status).toBe(200);
         expect(response.body).toStrictEqual(JSON.parse(JSON.stringify(TaskResponseModel_1)));
         expect(exportBinnedDataUseCase.execute).toBeCalledWith(
             expect.objectContaining({ user_id: 1 }),
-            { sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet" },
+            { sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true },
         );
     });
 
@@ -263,6 +263,24 @@ describe("ExportRouter — POST /exports/binned", () => {
 
         expect(response.status).toBe(200);
         expect(exportBinnedDataUseCase.execute).toBeCalledWith(expect.anything(), expect.objectContaining({ skip_not_validated: false }));
+    });
+
+    test("black_blocks other than a boolean : 422, the use case not called", async () => {
+        jest.spyOn(exportBinnedDataUseCase, "execute");
+
+        const response = await request(server).post("/exports/binned").send({ sample_ids: [1], black_blocks: "yes" });
+
+        expect(response.status).toBe(422);
+        expect(exportBinnedDataUseCase.execute).toBeCalledTimes(0);
+    });
+
+    test("the string \"false\" does not turn black_blocks on", async () => {
+        jest.spyOn(exportBinnedDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
+
+        const response = await request(server).post("/exports/binned").send({ sample_ids: [1], black_blocks: "false" });
+
+        expect(response.status).toBe(200);
+        expect(exportBinnedDataUseCase.execute).toBeCalledWith(expect.anything(), expect.objectContaining({ black_blocks: false }));
     });
 
     test("only sample_ids is required", async () => {

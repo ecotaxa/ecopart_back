@@ -60,6 +60,7 @@ function bin(overrides: Partial<SampleBin>): SampleBin {
     return {
         index: 0, depth_start_m: null, depth_stop_m: null, time_start_ms: null, time_stop_ms: null, nb_images: 10, nb_black_images: 0,
         water_volume_l: 5, count_1px: 0, count_2px: 0, counts: zeros(), biovolumes_mm3: zeros(), grey_sums: zeros(), grey_weights: zeros(),
+        black_counts: zeros(), black_grey_sums: zeros(), black_grey_weights: zeros(),
         ...overrides,
     };
 }

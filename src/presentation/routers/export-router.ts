@@ -219,7 +219,10 @@ export default function ExportRouter(
      *         `time`) tells the axis of each row, on which the time and depth columns depend. Columns: 9 context columns, a pixel block (`count_1px`, `count_2px` and the
      *         number of black images `nb_black_images`), then one block per quantity (`concentration_`,
      *         `biovolume_`, `intensity_`, `qcflag_`) with one column per size class, named by its bounds in µm
-     *         (`concentration_50p8um_64um`). Only the classes visible on
+     *         (`concentration_50p8um_64um`). With `black_blocks=true`, two more blocks follow: `black_count_` and
+     *         `black_intensity_`, the objects of the black images (lights off, the noise reference) of the bin by size
+     *         class, their number and their mean grey; `NA` where the bin has no black image (and on a UVP5, which
+     *         never acquires any). Only the classes visible on
      *         at least one exported sample get columns. `NA` marks a value that does not exist (a class the sample
      *         cannot see, a bin without imaged volume, a mean grey without particle); `0` is a counted zero. With
      *         `format=parquet` the columns are typed and both `NA` and the empty cell are null, each in its own
@@ -274,6 +277,16 @@ export default function ExportRouter(
      *                   Format of the three tables (`metadata/projects`, `metadata/samples`, `particles`): `tsv`
      *                   (default) or `parquet` (typed columns, Snappy compression, null where the TSV has `NA` or an
      *                   empty cell; no column holds both, see the README).
+     *               black_blocks:
+     *                 type: boolean
+     *                 default: false
+     *                 description: >
+     *                   Adds two size-class blocks after the others: `black_count_<class>`, the objects seen in the black
+     *                   images of the bin (lights off, the noise reference), and `black_intensity_<class>`, their mean
+     *                   grey level. With `intensity_<class>`, the mean grey of the particles of the lit images, they give
+     *                   the ratio of the particles' grey to the noise's, per bin or over several bins weighted by the
+     *                   count. The black images mostly hold objects of 1 or 2 pixels: beyond the smallest classes these
+     *                   columns are `0` or `NA`.
      *     responses:
      *       200:
      *         description: Task created. Poll the task and download the file once done.
@@ -302,6 +315,7 @@ export default function ExportRouter(
                 bin_size_h: req.body.bin_size_h,
                 skip_not_validated: req.body.skip_not_validated,
                 format: req.body.format,
+                black_blocks: req.body.black_blocks,
             });
             res.status(200).send(task)
         } catch (err) {

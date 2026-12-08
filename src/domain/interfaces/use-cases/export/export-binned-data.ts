@@ -12,6 +12,8 @@ export interface ExportBinnedDataRequestModel {
     skip_not_validated?: boolean;
     // Format of the three tables (`metadata/`, particles): "tsv" (default) or "parquet".
     format?: ExportTableFormat;
+    // Adds the black_count_ and black_intensity_ blocks: the objects of the black images by size class.
+    black_blocks?: boolean;
 }
 
 export interface ExportBinnedDataUseCase {
