@@ -107,7 +107,7 @@ describe("Import pre-checks in the source folder", () => {
         const UVP5_HEADER = "cruise;ship;filename;profileid\nm1;ship;file_a;s1\nm1;ship;file_b;s2\nm1;ship;file_c;absent\n";
         const list = (project: string, instrument_model: string, inspected?: string[]) =>
             repo.listImportableSamples(project, instrument_model, path.join(tmp, "storage", "1"), 1, inspected);
-        const qc = (samples: { sample_name: string, qc_lvl1: boolean, qc_lvl1_comment: string }[]) =>
+        const qc = (samples: { sample_name: string, qc_lvl1: boolean | null, qc_lvl1_comment: string }[]) =>
             samples.map(sample => [sample.sample_name, sample.qc_lvl1, sample.qc_lvl1_comment]);
 
         describe("UVP5: the config files shared by every sample", () => {
@@ -239,6 +239,70 @@ describe("Import pre-checks in the source folder", () => {
                 await writeUvp6Sample("s1", "Gain=6");
                 expect(qc(await list("uvp6_m1", "UVP6LP", ["s1"]))[0]).toEqual(["s1", false, "no Operator_email in the HW_CONF section of metadata.ini (ecodata/s1/s1_Particule.zip)"]);
                 expect(read).toBeCalledTimes(2);
+            });
+
+            describe("without waiting for the checks", () => {
+                const listNow = () => repo.listImportableSamples("uvp6_m1", "UVP6LP", path.join(tmp, "storage", "1"), 1, undefined, "background");
+                const inspectionEnded = async () => {
+                    while ((repo as any).inspections_in_background.size > 0) await new Promise(resolve => setImmediate(resolve));
+                };
+
+                test("answers null for a sample not checked yet, then what its metadata.ini says once read in the background", async () => {
+                    await writeUvp6Sample("s1", "Operator_email=marc.picheral@imev-mer.fr");
+                    await writeUvp6Sample("s2", "Operator_email=");
+                    await writeUvp6Sample("s3", null);
+                    const read = jest.spyOn(repo, "getSampleFromMetadataIni");
+
+                    // What needs no read is answered at once: the archive of s3 is not there.
+                    expect(qc(await listNow())).toEqual([
+                        ["s1", null, ""],
+                        ["s2", null, ""],
+                        ["s3", false, "ecodata/s3/s3_Particule.zip not found"],
+                    ]);
+                    await inspectionEnded();
+                    expect(qc(await listNow())).toEqual([
+                        ["s1", true, ""],
+                        ["s2", false, "no Operator_email in the HW_CONF section of metadata.ini (ecodata/s2/s2_Particule.zip)"],
+                        ["s3", false, "ecodata/s3/s3_Particule.zip not found"],
+                    ]);
+                    await inspectionEnded();
+                    expect(read).toBeCalledTimes(2);
+                });
+
+                test("a sample without its ecodata folder is not importable at once", async () => {
+                    await writeUvp6Sample("s1", "Operator_email=marc.picheral@imev-mer.fr");
+
+                    expect(qc(await listNow())).toEqual([
+                        ["s1", null, ""],
+                        ["s2", false, "Sample not found in ecodata folder"],
+                        ["s3", false, "Sample not found in ecodata folder"],
+                    ]);
+                    await inspectionEnded();
+                });
+
+                test("ends on not importable for a metadata.ini that cannot be read, read once", async () => {
+                    for (const name of ["s1", "s2", "s3"]) await writeUvp6Sample(name, "Operator_email=marc.picheral@imev-mer.fr");
+                    fs.writeFileSync(particule_zip("s2"), "not a zip");
+                    const read = jest.spyOn(repo, "getSampleFromMetadataIni");
+
+                    expect(qc(await listNow()).map(sample => sample[1])).toEqual([null, null, null]);
+                    await inspectionEnded();
+                    for (let listing = 0; listing < 2; listing++) {
+                        expect(qc(await listNow())).toEqual([
+                            ["s1", true, ""],
+                            ["s2", false, "metadata.ini cannot be read in ecodata/s2/s2_Particule.zip"],
+                            ["s3", true, ""],
+                        ]);
+                        await inspectionEnded();
+                    }
+                    expect(read).toBeCalledTimes(3);
+                });
+
+                test("the import still waits for the checks of its samples", async () => {
+                    await writeUvp6Sample("s1", "Gain=6");
+
+                    expect(qc(await list("uvp6_m1", "UVP6LP", ["s1"]))[0]).toEqual(["s1", false, "no Operator_email in the HW_CONF section of metadata.ini (ecodata/s1/s1_Particule.zip)"]);
+                });
             });
         });
 

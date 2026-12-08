@@ -41,7 +41,8 @@ export class ListImportableSamples implements ListImportableSamplesUseCase {
     private async listImportableSamples(project: ProjectResponseModel): Promise<PublicHeaderSampleResponseModel[]> {
         const dest_folder = path.join(this.DATA_STORAGE_FS_STORAGE, `${project.project_id}`);
         await this.sampleRepository.ensureFolderExists(project.root_folder_path);
-        const samples = await this.sampleRepository.listImportableSamples(project.root_folder_path, project.instrument_model, dest_folder, project.project_id);
+        // What reads one archive per sample is not waited for: a first listing of a large project would outlast the gateway.
+        const samples = await this.sampleRepository.listImportableSamples(project.root_folder_path, project.instrument_model, dest_folder, project.project_id, undefined, 'background');
         return samples;
     }
 

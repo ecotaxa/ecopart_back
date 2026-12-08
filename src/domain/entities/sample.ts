@@ -319,9 +319,10 @@ export interface PublicHeaderSampleResponseModel {
     first_image: number,
     last_image: number,
     comment: string,
-    qc_lvl1: boolean,
+    // The two nulls only come from a listing that inspects the samples in the background.
+    qc_lvl1: boolean | null,           // null: not checked yet
     qc_lvl1_comment: string,
-    vignette_number: number,
+    vignette_number: number | null,    // null: not counted yet
 }
 
 // The files the import reads from a UVP5 work entry after the copy, looked for before it.
