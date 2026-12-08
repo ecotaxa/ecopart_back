@@ -18,6 +18,7 @@ import {
     LAND_MARGIN_KM,
     MAX_PLAUSIBLE_PRESSURE_DBAR,
     MIN_PLAUSIBLE_PRESSURE_DBAR,
+    summarizeAcquisitionFrequencies,
 } from "../../../../src/domain/use-cases/project/project-stats";
 import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
 import { exploreProject, projectStatsSample } from "../explore/explore-fixtures";
@@ -206,6 +207,38 @@ describe("Project statistics builders", () => {
         });
     });
 
+    describe("summarizeAcquisitionFrequencies", () => {
+        test("a frequency lowered during a deployment : one entry per frequency with its count and dates, in sampling order", () => {
+            const samples = [
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 0.1, sampling_utc_date_time: "2025-03-02T00:00:00Z" }),
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 1, sampling_utc_date_time: "2024-06-01T00:00:00Z" }),
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 0.1, sampling_utc_date_time: "2026-01-15T00:00:00Z" }),
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 1, sampling_utc_date_time: "2025-02-28T00:00:00Z" }),
+            ];
+            expect(summarizeAcquisitionFrequencies(samples)).toEqual([
+                { frequency_hz: 1, nb_samples: 2, first_sampling_utc_date_time: "2024-06-01T00:00:00.000Z", last_sampling_utc_date_time: "2025-02-28T00:00:00.000Z" },
+                { frequency_hz: 0.1, nb_samples: 2, first_sampling_utc_date_time: "2025-03-02T00:00:00.000Z", last_sampling_utc_date_time: "2026-01-15T00:00:00.000Z" },
+            ]);
+        });
+
+        test("samples without a known frequency : grouped last, an unreadable date not counted in the range", () => {
+            const samples = [
+                projectStatsSample({ instrument_settings_acq_frequency_hz: null, sampling_utc_date_time: "2020-01-01T00:00:00Z" }),
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 25, sampling_utc_date_time: "2024-01-01T00:00:00Z" }),
+                projectStatsSample({ instrument_settings_acq_frequency_hz: 6, sampling_utc_date_time: "not a date" }),
+            ];
+            expect(summarizeAcquisitionFrequencies(samples)).toEqual([
+                { frequency_hz: 25, nb_samples: 1, first_sampling_utc_date_time: "2024-01-01T00:00:00.000Z", last_sampling_utc_date_time: "2024-01-01T00:00:00.000Z" },
+                { frequency_hz: 6, nb_samples: 1, first_sampling_utc_date_time: null, last_sampling_utc_date_time: null },
+                { frequency_hz: null, nb_samples: 1, first_sampling_utc_date_time: "2020-01-01T00:00:00.000Z", last_sampling_utc_date_time: "2020-01-01T00:00:00.000Z" },
+            ]);
+        });
+
+        test("no sample : no entry", () => {
+            expect(summarizeAcquisitionFrequencies([])).toEqual([]);
+        });
+    });
+
     describe("buildProjectStatsSamples", () => {
         const summary: ExploreSummary = {
             counts: { projects: 1, samples: 2, particles: 10, images: 5 },
@@ -233,6 +266,9 @@ describe("Project statistics builders", () => {
                 time_span_over_a_year: true,
                 nb_suspicious_pressures: 1,
                 unfiltered_uvp5hd: false,
+                acquisition_frequencies: [
+                    { frequency_hz: 20, nb_samples: 2, first_sampling_utc_date_time: "2022-01-01T00:00:00.000Z", last_sampling_utc_date_time: "2024-06-12T10:20:00.000Z" },
+                ],
             });
         });
 
@@ -257,6 +293,7 @@ describe("Project statistics builders", () => {
                 time_span_over_a_year: false,
                 nb_suspicious_pressures: 0,
                 unfiltered_uvp5hd: false,
+                acquisition_frequencies: [],
             });
         });
     });

@@ -7,6 +7,7 @@ import { IMiddlewareAdminValidation } from '../middleware/admin-validation'
 import { GetStatsUseCase } from '../../domain/interfaces/use-cases/admin/get-stats'
 import { ComputeParticleStatsUseCase } from '../../domain/interfaces/use-cases/sample/compute-particle-stats'
 import { RegenerateAllPivotsUseCase } from '../../domain/interfaces/use-cases/sample/regenerate-all-pivots'
+import { ReadAcquisitionFrequenciesUseCase } from '../../domain/interfaces/use-cases/sample/read-acquisition-frequencies'
 import { CustomRequest } from '../../domain/entities/auth'
 import { StatsGranularity } from '../../domain/entities/stats'
 
@@ -16,6 +17,7 @@ export default function AdminRouter(
     getStatsUseCase: GetStatsUseCase,
     computeParticleStatsUseCase: ComputeParticleStatsUseCase,
     regenerateAllPivotsUseCase: RegenerateAllPivotsUseCase,
+    readAcquisitionFrequenciesUseCase: ReadAcquisitionFrequenciesUseCase,
 ) {
     const router = express.Router()
 
@@ -171,6 +173,73 @@ export default function AdminRouter(
             else if (msg === "Task type not found" || msg === "Task status not found") res.status(500).send({ errors: [msg] })
             else if (msg === "Cannot create log file") res.status(500).send({ errors: [msg] })
             else res.status(500).send({ errors: ["Cannot compute particle stats"] })
+        }
+    })
+
+    /**
+     * @openapi
+     * /admin/samples/acquisition-frequency:
+     *   post:
+     *     summary: Read the acquisition frequency of samples from their stored files (admin only)
+     *     description: |
+     *       Starts an asynchronous task (returns a Task immediately; poll the task for progress) that reads
+     *       the acquisition frequency configured on the instrument from the files stored for each sample,
+     *       and stores it in `instrument_settings_acq_frequency_hz`: UVP5 `work/HDR*.txt` `Frequence` (the
+     *       file comments it as a maximum), UVP6 `metadata.ini` `ACQ_CONF.Acquisition_frequency` (the
+     *       frequency within a burst; the pauses between the bursts of a time series are in no file read).
+     *       A file without a positive value leaves it empty.
+     *
+     *       The import stores it; this endpoint covers the samples imported before. Without `project_ids`,
+     *       every project is considered; an unknown project id is skipped. A sample that already has its
+     *       frequency is kept, unless `force` is true. A sample of an instrument other than UVP5 or UVP6 is
+     *       skipped. A failing sample does not stop the others: the task finishes with the number of samples
+     *       read, skipped and failed. Reserved to administrators; the task belongs to no project.
+     *     tags: [Admin]
+     *     security:
+     *       - cookieAccessToken: []
+     *     requestBody:
+     *       required: false
+     *       content:
+     *         application/json:
+     *           schema:
+     *             $ref: '#/components/schemas/ReadAcquisitionFrequenciesRequest'
+     *     responses:
+     *       200:
+     *         description: Acquisition frequency task created.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/TaskResponse'
+     *       401:
+     *         description: Not authenticated.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       403:
+     *         description: Authenticated user is not allowed (not an admin, or account cannot be used).
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       404:
+     *         description: The task could not be created (task not found).
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       422:
+     *         description: Validation error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
+     *       500:
+     *         description: Internal server error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     */
+    router.post('/samples/acquisition-frequency', middlewareAuth.auth, middlewareAdminValidation.rulesReadAcquisitionFrequencies, async (req: Request, res: Response) => {
+        try {
+            const task = await readAcquisitionFrequenciesUseCase.execute((req as CustomRequest).token, { project_ids: req.body.project_ids, force: req.body.force });
+            res.status(200).send(task)
+        } catch (err) {
+            console.log(new Date().toISOString(), err)
+            const msg: string = err?.message || "";
+            if (msg === "User cannot be used") res.status(403).send({ errors: [msg] })
+            else if (msg === "Logged user cannot read acquisition frequencies") res.status(403).send({ errors: [msg] })
+            else if (msg === "Cannot find task" || msg === "Task not found") res.status(404).send({ errors: [msg] })
+            // The seeded lookup row is missing: a server problem, nothing the caller can fix
+            else if (msg === "Task type not found" || msg === "Task status not found") res.status(500).send({ errors: [msg] })
+            else if (msg === "Cannot create log file") res.status(500).send({ errors: [msg] })
+            else res.status(500).send({ errors: ["Cannot read acquisition frequencies"] })
         }
     })
 

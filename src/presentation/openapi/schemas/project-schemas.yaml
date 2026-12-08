@@ -476,7 +476,23 @@ components:
         time_span_over_a_year: { type: boolean, description: The samples span more than a year, while the project keeps the time duration check. }
         nb_suspicious_pressures: { type: integer, description: Samples with a minimum pressure below -5 dbar or a maximum above 6500 dbar, and depth samples without a positive maximum pressure. }
         unfiltered_uvp5hd: { type: boolean, description: A UVP5HD project whose data were not declared filtered before import. }
+        acquisition_frequencies:
+          type: array
+          description: >-
+            The acquisition frequencies configured on the instrument for the samples of the project, one entry
+            per frequency, the earliest sampled first; the samples without a known frequency come last. A recap,
+            not a warning: a frequency changed during a deployment is a choice.
+          items:
+            $ref: '#/components/schemas/ProjectStatsAcquisitionFrequency'
       required: [sample_types, pressure_range, size_range, time_range, max_pressure_histogram, nb_instrument_parameter_mismatches, nb_suspicious_dates, nb_suspicious_pressures]
+    ProjectStatsAcquisitionFrequency:
+      type: object
+      properties:
+        frequency_hz: { type: number, nullable: true, description: "Configured acquisition frequency in Hz; null for the samples whose files give none, or read before it was stored.", example: 0.1 }
+        nb_samples: { type: integer, description: Samples acquired at this frequency., example: 120 }
+        first_sampling_utc_date_time: { type: string, format: date-time, nullable: true, description: Sampling date of the earliest of these samples; null when none has a readable date. }
+        last_sampling_utc_date_time: { type: string, format: date-time, nullable: true, description: Sampling date of the latest of these samples; null when none has a readable date. }
+      required: [frequency_hz, nb_samples, first_sampling_utc_date_time, last_sampling_utc_date_time]
     ProjectStatsEcoTaxa:
       type: object
       properties:

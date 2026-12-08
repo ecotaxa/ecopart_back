@@ -66,6 +66,7 @@ function mapRowToPublicSample(row: any): PublicSampleModel {
         instrument_settings_acq_shutter_speed: row.instrument_settings_acq_shutter_speed,
         instrument_settings_acq_exposure: row.instrument_settings_acq_exposure,
         instrument_settings_integration_time: row.instrument_settings_integration_time ?? undefined,
+        instrument_settings_acq_frequency_hz: row.instrument_settings_acq_frequency_hz ?? null,
         visual_qc_validator_user_id: row.visual_qc_validator_user_id,
         visual_qc_validator_user: `${qc_first ?? ""} ${qc_last ?? ""} (${qc_email ?? ""})`.trim(),
         visual_qc_validator_email: qc_email ?? null,
@@ -156,6 +157,7 @@ function mapRowToProjectStatsSample(row: any): ProjectStatsSampleRow {
         instrument_settings_acq_gain: row.instrument_settings_acq_gain ?? null,
         instrument_settings_acq_threshold: row.instrument_settings_acq_threshold ?? null,
         instrument_settings_acq_exposure: row.instrument_settings_acq_exposure ?? null,
+        instrument_settings_acq_frequency_hz: row.instrument_settings_acq_frequency_hz ?? null,
     };
 }
 
@@ -199,6 +201,7 @@ export class SQLiteSampleDataSource implements SampleDataSource {
             sample.instrument_settings_particule_minimum_area_pixels, sample.instrument_settings_vignette_minimum_area_pixels,
             sample.instrument_settings_acq_shutter_speed, sample.instrument_settings_acq_exposure,
             sample.instrument_settings_integration_time,
+            sample.instrument_settings_acq_frequency_hz ?? null,
             sample.visual_qc_validator_user_id, sample.sample_type_id, sample.project_id,
             sample.nb_vignettes, sample.nb_black,
             sample.nb_particles ?? null, sample.particle_min_area_px ?? null, sample.particle_max_area_px ?? null,
@@ -226,6 +229,7 @@ export class SQLiteSampleDataSource implements SampleDataSource {
             instrument_settings_particule_minimum_area_pixels, instrument_settings_vignette_minimum_area_pixels,
             instrument_settings_acq_shutter_speed, instrument_settings_acq_exposure,
             instrument_settings_integration_time,
+            instrument_settings_acq_frequency_hz,
             visual_qc_validator_user_id, sample_type_id, project_id,
             nb_vignettes, nb_black,
             nb_particles, particle_min_area_px, particle_max_area_px,
@@ -561,7 +565,8 @@ export class SQLiteSampleDataSource implements SampleDataSource {
                 sample.station_id, sample.latitude AS sample_latitude, sample.longitude AS sample_longitude,
                 sample.ctd_latitude, sample.ctd_longitude, sample.use_ctd_coordinates, sample.sample_creation_utc_date_time,
                 sample.instrument_serial_number, sample.instrument_settings_pixel_size_mm, sample.instrument_settings_acq_gain,
-                sample.instrument_settings_acq_threshold, sample.instrument_settings_acq_exposure
+                sample.instrument_settings_acq_threshold, sample.instrument_settings_acq_exposure,
+                sample.instrument_settings_acq_frequency_hz
             FROM sample
             LEFT JOIN project ON project.project_id = sample.project_id
             JOIN sample_type ON sample.sample_type_id = sample_type.sample_type_id

@@ -101,6 +101,8 @@ export interface SampleRepository {
     getCtdRows(project_id: number, sample_name: string, ctd_file_extension: string): Promise<CtdRows>;
     // Particle statistics of a sample (nb_particles, extreme areas), written after its pivot is read.
     updateParticleStats(sample_id: number, stats: SampleParticleStats): Promise<number>;
+    readAcquisitionFrequency(project_id: number, sample_name: string, instrument_model: string): Promise<number | null>;
+    updateAcquisitionFrequency(sample_id: number, frequency_hz: number | null): Promise<number>;
     // EcoTaxa classification counts kept per sample, read and refreshed by the Explore EcoTaxa service.
     getEcoTaxaStats(sample_ids: number[]): Promise<StoredEcoTaxaStats[]>;
     saveEcoTaxaStats(stats: StoredEcoTaxaStats[]): Promise<void>;

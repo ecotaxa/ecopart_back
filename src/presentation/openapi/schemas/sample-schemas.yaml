@@ -152,6 +152,15 @@ components:
         instrument_settings_integration_time:
           type: number
           description: Integration time in seconds (UVP5 Time samples, from the meta file). Omitted when not set.
+        instrument_settings_acq_frequency_hz:
+          type: number
+          nullable: true
+          description: >-
+            Acquisition frequency configured on the instrument, in Hz. UVP5 `work/HDR*.txt` `Frequence`, which
+            the file comments as a maximum; UVP6 `metadata.ini` `ACQ_CONF.Acquisition_frequency`, the frequency
+            within a burst. Null when the files give none, or for a sample imported before it was stored and
+            not read since (POST /admin/samples/acquisition-frequency).
+          example: 25
         nb_vignettes:
           type: integer
           description: Number of vignettes at import time.

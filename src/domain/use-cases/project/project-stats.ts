@@ -1,6 +1,6 @@
 import { ExploreEcoTaxaSummary, ExploreSummary, StoredEcoTaxaStats } from "../../entities/explore";
 import { ProjectResponseModel } from "../../entities/project";
-import { ProjectQcStateModel, ProjectQcWarning, ProjectStatsEcoTaxa, ProjectStatsMap, ProjectStatsMapSample, ProjectStatsPrivacy, ProjectStatsRawBackup, ProjectStatsSampleRow, ProjectStatsSamples } from "../../entities/project-stats";
+import { ProjectQcStateModel, ProjectQcWarning, ProjectStatsAcquisitionFrequency, ProjectStatsEcoTaxa, ProjectStatsMap, ProjectStatsMapSample, ProjectStatsPrivacy, ProjectStatsRawBackup, ProjectStatsSampleRow, ProjectStatsSamples } from "../../entities/project-stats";
 import { computeProjectPrivacy, privacyMilestones } from "../../utils/project-privacy";
 import { classificationSharesOf, objectCountsOf, toSampleStat, totalOf } from "../explore/explore-ecotaxa";
 import { esdMm } from "../export/binned-computation";
@@ -167,6 +167,35 @@ export function isTimeSpanOverAYear(samples: ProjectStatsSampleRow[]): boolean {
     return first !== null && last !== null && last - first > MAX_PLAUSIBLE_TIME_SPAN_MS;
 }
 
+// The configured acquisition frequencies of the samples, each with its sample count and sampling
+// dates, the earliest sampled first so that a change reads as a timeline; the unknown frequency last.
+export function summarizeAcquisitionFrequencies(samples: ProjectStatsSampleRow[]): ProjectStatsAcquisitionFrequency[] {
+    const groups = new Map<number | null, { nb_samples: number; first: number | null; last: number | null }>();
+    for (const sample of samples) {
+        const frequency_hz = isFinite(sample.instrument_settings_acq_frequency_hz) ? sample.instrument_settings_acq_frequency_hz : null;
+        let group = groups.get(frequency_hz);
+        if (!group) { group = { nb_samples: 0, first: null, last: null }; groups.set(frequency_hz, group); }
+        group.nb_samples++;
+        const time = Date.parse(sample.sampling_utc_date_time);
+        if (!Number.isFinite(time)) continue;
+        if (group.first === null || time < group.first) group.first = time;
+        if (group.last === null || time > group.last) group.last = time;
+    }
+    const iso = (time: number | null) => time === null ? null : new Date(time).toISOString();
+    return Array.from(groups.entries())
+        .sort(([frequency_a, a], [frequency_b, b]) => {
+            if ((frequency_a === null) !== (frequency_b === null)) return frequency_a === null ? 1 : -1;
+            if ((a.first === null) !== (b.first === null)) return a.first === null ? 1 : -1;
+            return (a.first ?? 0) - (b.first ?? 0) || (frequency_a ?? 0) - (frequency_b ?? 0);
+        })
+        .map(([frequency_hz, group]) => ({
+            frequency_hz,
+            nb_samples: group.nb_samples,
+            first_sampling_utc_date_time: iso(group.first),
+            last_sampling_utc_date_time: iso(group.last),
+        }));
+}
+
 export function buildProjectStatsSamples(summary: ExploreSummary | null, samples: ProjectStatsSampleRow[], project: ProjectResponseModel, now: Date): ProjectStatsSamples {
     return {
         sample_types: summary?.sample_types ?? { depth: 0, time: 0, total: 0 },
@@ -180,6 +209,7 @@ export function buildProjectStatsSamples(summary: ExploreSummary | null, samples
         time_span_over_a_year: project.time_duration_check !== false && isTimeSpanOverAYear(samples),
         nb_suspicious_pressures: countSuspiciousPressures(samples),
         unfiltered_uvp5hd: project.instrument_model === FILTERED_INSTRUMENT_MODEL && !project.filtered_project,
+        acquisition_frequencies: summarizeAcquisitionFrequencies(samples),
     };
 }
 

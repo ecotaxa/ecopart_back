@@ -20,6 +20,7 @@ export interface ProjectStatsSampleRow extends ExploreSampleRow {
     instrument_settings_acq_gain: number | null;
     instrument_settings_acq_threshold: number | null;
     instrument_settings_acq_exposure: number | null;
+    instrument_settings_acq_frequency_hz: number | null;
 }
 
 export interface ProjectStatsCounts {
@@ -76,6 +77,16 @@ export interface ProjectStatsSamples {
     time_span_over_a_year: boolean;               // the samples span more than a year, while the project checks it
     nb_suspicious_pressures: number;              // min pressure below -5 dbar, max above the instrument rating, depth samples without a positive max
     unfiltered_uvp5hd: boolean;                   // a UVP5HD project whose data were not declared filtered
+    acquisition_frequencies: ProjectStatsAcquisitionFrequency[];  // one per configured frequency, the earliest sampled first
+}
+
+// The samples acquired at one configured frequency, and when: a recap, not a warning, since a
+// frequency changed during a deployment is a choice (a mooring sampling less often in winter).
+export interface ProjectStatsAcquisitionFrequency {
+    frequency_hz: number | null;                  // null: the samples whose files give none, or read before it was stored
+    nb_samples: number;
+    first_sampling_utc_date_time: string | null;  // null when no sample of the group has a readable date
+    last_sampling_utc_date_time: string | null;
 }
 
 export interface ProjectStatsEcoTaxa {

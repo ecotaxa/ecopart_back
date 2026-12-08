@@ -124,6 +124,9 @@ describe("GetProjectStats use case", () => {
                 time_span_over_a_year: false,
                 nb_suspicious_pressures: 0,
                 unfiltered_uvp5hd: false,
+                acquisition_frequencies: [
+                    { frequency_hz: 20, nb_samples: 2, first_sampling_utc_date_time: "2024-06-12T10:20:00.000Z", last_sampling_utc_date_time: "2024-06-12T10:20:00.000Z" },
+                ],
             },
             ecotaxa: {
                 linked: true,

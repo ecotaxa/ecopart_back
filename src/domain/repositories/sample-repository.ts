@@ -721,7 +721,9 @@ export class SampleRepositoryImpl implements SampleRepository {
             // Previous releases had these two assignments crossed; migration 019 backfills the
             // already-stored rows by swapping their values.
             instrument_settings_acq_shutter_speed: parseInt(work_hdr_content['ShutterSpeed']) || undefined,
-            instrument_settings_acq_exposure: parseInt(work_hdr_content['Exposure']) || undefined
+            instrument_settings_acq_exposure: parseInt(work_hdr_content['Exposure']) || undefined,
+            // The HDR comments it as "Frequence max (1-20 Hz)": stored as written, a maximum.
+            instrument_settings_acq_frequency_hz: this.parseAcquisitionFrequency(work_hdr_content['Frequence']),
         };
         return sample;
     }
@@ -875,6 +877,12 @@ export class SampleRepositoryImpl implements SampleRepository {
         return Number.isNaN(parsed) ? undefined : parsed;
     }
 
+    // A frequency the file does not give, or gives as zero or less, is unknown: NULL, never 0.
+    private parseAcquisitionFrequency(value: unknown): number | null {
+        const parsed = this.parseOptionalFloat(value);
+        return parsed !== undefined && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+
     // An environment field of a UVP file as it came, unless it is the `NA` / `nan` placeholder or blank.
     private withoutPlaceholder<T>(value: T): T | undefined {
         if (value === undefined || value === null) return undefined;
@@ -1010,6 +1018,8 @@ export class SampleRepositoryImpl implements SampleRepository {
             // `[sample_metadata] integrationtime` exists in the UVP6 metadata.ini (TIME-mode
             // samples); it can be `nan` on depth-mode samples, hence the defensive parse.
             instrument_settings_integration_time: this.parseOptionalFloat(ini_content.sample_metadata['integrationtime']),
+            // The frequency within a burst: a time series' pauses between bursts are in no file EcoPart reads.
+            instrument_settings_acq_frequency_hz: this.parseAcquisitionFrequency(ini_content.ACQ_CONF['Acquisition_frequency']),
 
             // these will be reprocessed
             latitude_raw: ini_content.sample_metadata['latitude'],
@@ -2586,6 +2596,28 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
     // converter_version recorded in the sample's pivot, null when it has none (or an unreadable one).
+    // The acquisition frequency configured on the instrument, read again from the stored files the
+    // import read it from: the HDR of the UVP5 `work.zip`, the `metadata.ini` of the UVP6 `_Particule.zip`.
+    async readAcquisitionFrequency(project_id: number, sample_name: string, instrument_model: string): Promise<number | null> {
+        const is_uvp5 = instrument_model.startsWith("UVP5");
+        if (!is_uvp5 && !instrument_model.startsWith("UVP6")) throw new Error("Unknown instrument model");
+        const project_folder = path.join(this.base_folder, this.DATA_STORAGE_FS_STORAGE, `${project_id}`);
+        const archive = is_uvp5 ? `${sample_name}_work.zip` : `${sample_name}_Particule.zip`;
+        // Checked first: the zip library's own error would put the server path in the task log.
+        try {
+            await fsPromises.access(path.join(project_folder, sample_name, archive));
+        } catch {
+            throw new Error(`${archive} not found`);
+        }
+        return is_uvp5
+            ? (await this.getSampleFromWorkHDR(project_folder, sample_name)).instrument_settings_acq_frequency_hz
+            : (await this.getSampleFromMetadataIni(project_folder, sample_name)).instrument_settings_acq_frequency_hz;
+    }
+
+    async updateAcquisitionFrequency(sample_id: number, frequency_hz: number | null): Promise<number> {
+        return await this.sampleDataSource.updateMany({ instrument_settings_acq_frequency_hz: frequency_hz }, { sample_id });
+    }
+
     async getPivotConverterVersion(project_id: number, sample_name: string): Promise<string | null> {
         const pivot_zip = this.getPivotZipPath(project_id, sample_name);
         try {
@@ -2930,10 +2962,10 @@ export class SampleRepositoryImpl implements SampleRepository {
 
     async standardGetSamples(options: PreparedSearchOptions): Promise<SearchResult<PublicSampleModel>> {
         // Can be filtered by
-        const filter_params_restricted = ["sample_id", "sample_name", "comment", "instrument_serial_number", "max_pressure", "station_id", "sampling_utc_date_time", "latitude", "longitude", "wind_direction", "wind_speed", "sea_state", "nebulousness", "bottom_depth", "operator_email", "filename", "filter_first_image", "filter_last_image", "instrument_settings_acq_gain", "instrument_settings_acq_description", "instrument_settings_acq_task_type", "instrument_settings_acq_choice", "instrument_settings_acq_disk_type", "instrument_settings_acq_vignette_roi_enlargement_ratio", "instrument_settings_acq_x_size", "instrument_settings_acq_y_size", "instrument_settings_acq_erase_border", "instrument_settings_acq_threshold", "instrument_settings_acq_pressure_gain", "instrument_settings_process_gamma", "instrument_settings_process_vignette_resize_factor", "instrument_settings_images_post_process", "instrument_settings_aa", "instrument_settings_exp", "instrument_settings_image_volume_l", "instrument_settings_pixel_size_mm", "instrument_settings_depth_offset_m", "instrument_settings_particule_minimum_area_pixels", "instrument_settings_vignette_minimum_area_pixels", "instrument_settings_acq_shutter_speed", "instrument_settings_acq_exposure", "instrument_settings_integration_time", "visual_qc_validator_user_id", "sample_type_id", "project_id", "visual_qc_status_id", "ecotaxa_sample_imported", "ctd_imported", "nb_black"]
+        const filter_params_restricted = ["sample_id", "sample_name", "comment", "instrument_serial_number", "max_pressure", "station_id", "sampling_utc_date_time", "latitude", "longitude", "wind_direction", "wind_speed", "sea_state", "nebulousness", "bottom_depth", "operator_email", "filename", "filter_first_image", "filter_last_image", "instrument_settings_acq_gain", "instrument_settings_acq_description", "instrument_settings_acq_task_type", "instrument_settings_acq_choice", "instrument_settings_acq_disk_type", "instrument_settings_acq_vignette_roi_enlargement_ratio", "instrument_settings_acq_x_size", "instrument_settings_acq_y_size", "instrument_settings_acq_erase_border", "instrument_settings_acq_threshold", "instrument_settings_acq_pressure_gain", "instrument_settings_process_gamma", "instrument_settings_process_vignette_resize_factor", "instrument_settings_images_post_process", "instrument_settings_aa", "instrument_settings_exp", "instrument_settings_image_volume_l", "instrument_settings_pixel_size_mm", "instrument_settings_depth_offset_m", "instrument_settings_particule_minimum_area_pixels", "instrument_settings_vignette_minimum_area_pixels", "instrument_settings_acq_shutter_speed", "instrument_settings_acq_exposure", "instrument_settings_integration_time", "instrument_settings_acq_frequency_hz", "visual_qc_validator_user_id", "sample_type_id", "project_id", "visual_qc_status_id", "ecotaxa_sample_imported", "ctd_imported", "nb_black"]
 
         // Can be sort_by
-        const sort_param_restricted = ["sample_id", "sample_name", "comment", "instrument_serial_number", "max_pressure", "station_id", "sampling_utc_date_time", "latitude", "longitude", "wind_direction", "wind_speed", "sea_state", "nebulousness", "bottom_depth", "operator_email", "filename", "filter_first_image", "filter_last_image", "instrument_settings_acq_gain", "instrument_settings_acq_description", "instrument_settings_acq_task_type", "instrument_settings_acq_choice", "instrument_settings_acq_disk_type", "instrument_settings_acq_vignette_roi_enlargement_ratio", "instrument_settings_acq_x_size", "instrument_settings_acq_y_size", "instrument_settings_acq_erase_border", "instrument_settings_acq_threshold", "instrument_settings_acq_pressure_gain", "instrument_settings_process_gamma", "instrument_settings_process_vignette_resize_factor", "instrument_settings_images_post_process", "instrument_settings_aa", "instrument_settings_exp", "instrument_settings_image_volume_l", "instrument_settings_pixel_size_mm", "instrument_settings_depth_offset_m", "instrument_settings_particule_minimum_area_pixels", "instrument_settings_vignette_minimum_area_pixels", "instrument_settings_acq_shutter_speed", "instrument_settings_acq_exposure", "instrument_settings_integration_time", "visual_qc_validator_user_id", "sample_type_id", "project_id", "visual_qc_status_id", "nb_black"]
+        const sort_param_restricted = ["sample_id", "sample_name", "comment", "instrument_serial_number", "max_pressure", "station_id", "sampling_utc_date_time", "latitude", "longitude", "wind_direction", "wind_speed", "sea_state", "nebulousness", "bottom_depth", "operator_email", "filename", "filter_first_image", "filter_last_image", "instrument_settings_acq_gain", "instrument_settings_acq_description", "instrument_settings_acq_task_type", "instrument_settings_acq_choice", "instrument_settings_acq_disk_type", "instrument_settings_acq_vignette_roi_enlargement_ratio", "instrument_settings_acq_x_size", "instrument_settings_acq_y_size", "instrument_settings_acq_erase_border", "instrument_settings_acq_threshold", "instrument_settings_acq_pressure_gain", "instrument_settings_process_gamma", "instrument_settings_process_vignette_resize_factor", "instrument_settings_images_post_process", "instrument_settings_aa", "instrument_settings_exp", "instrument_settings_image_volume_l", "instrument_settings_pixel_size_mm", "instrument_settings_depth_offset_m", "instrument_settings_particule_minimum_area_pixels", "instrument_settings_vignette_minimum_area_pixels", "instrument_settings_acq_shutter_speed", "instrument_settings_acq_exposure", "instrument_settings_integration_time", "instrument_settings_acq_frequency_hz", "visual_qc_validator_user_id", "sample_type_id", "project_id", "visual_qc_status_id", "nb_black"]
 
         return await this.getSamples(options, filter_params_restricted, sort_param_restricted, this.order_by_allow_params, this.filter_operator_allow_params)
     }
