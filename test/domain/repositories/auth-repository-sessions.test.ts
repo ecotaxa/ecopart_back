@@ -32,7 +32,7 @@ describe("Auth repository - login sessions (real SQLite)", () => {
         await run(db, "PRAGMA foreign_keys = ON");
         await new MigrationManager(db).runAllMigrations(path.resolve(__dirname, "../../../src/data/migrations"));
         for (const id of [101, 102]) {
-            await run(db, "INSERT INTO user (user_id, first_name, last_name, email, password_hash, organisation, country, user_planned_usage) VALUES (?, 'f', 'l', ?, 'h', 'o', 'c', 'u')", [id, `u${id}@example.org`]);
+            await run(db, "INSERT INTO user (user_id, first_name, last_name, email, password_hash, country, user_planned_usage) VALUES (?, 'f', 'l', ?, 'h', 'c', 'u')", [id, `u${id}@example.org`]);
         }
         repo = new AuthRepositoryImpl(new JwtAdapter(), "access_for_test", "refresh_for_test", new SQLiteUserSessionDataSource(db));
     });

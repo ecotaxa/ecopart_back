@@ -1,4 +1,4 @@
-// An organisation of the referential (table `organisation`). Users point to it by name (`user.organisation`).
+// An organisation of the referential (table `organisation`). Users point to it by id (`user.organisation_id`).
 export interface OrganisationResponseModel {
     organisation_id: number;
     organisation_name: string;

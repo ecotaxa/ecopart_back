@@ -23,7 +23,6 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 
 ## Organisations
 
-- Migration `047_create_organisation` kept `user_organisation_bak` (each active user's organisation before) and `organisation_edmo_log` (what the EDMO normalisation did): drop them in a later migration once the result is validated on production.
 - The organisations typed after the migration are not matched with EDMO: an admin does it in the admin Organisations tab (EDMO search, merge). EcoTaxa also looks a new organisation up in EDMO when it is created (exact name) and suggests EDMO names in its registration form; not done here, to decide.
 - No ROR ids (EcoTaxa migration `af45d71653e4_organizations_ror` matches them by EcoTaxa organisation id, unusable here).
 

@@ -63,7 +63,7 @@ describe("EcoTaxa account sessions", () => {
         });
         await run(db, "PRAGMA foreign_keys = ON");
         await new MigrationManager(db).runAllMigrations(path.resolve(__dirname, "../../../src/data/migrations"));
-        await run(db, "INSERT INTO user (user_id, first_name, last_name, email, password_hash, organisation, country, user_planned_usage) VALUES (101, 'f', 'l', 'u@example.org', 'h', 'o', 'c', 'u')");
+        await run(db, "INSERT INTO user (user_id, first_name, last_name, email, password_hash, country, user_planned_usage) VALUES (101, 'f', 'l', 'u@example.org', 'h', 'c', 'u')");
         await run(db, "INSERT OR REPLACE INTO ecotaxa_instance (ecotaxa_instance_id, ecotaxa_instance_name, ecotaxa_instance_description, ecotaxa_instance_url) VALUES (1, 'test', 'test', ?)", [BASE_URL]);
 
         repo = new EcotaxaAccountRepositoryImpl(new SQLiteEcotaxaAccountDataSource(db), GENERIC_EMAIL, "PROD", false, new AesGcmTokenCipher(randomBytes(32).toString("base64")));

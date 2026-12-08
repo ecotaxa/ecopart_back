@@ -87,7 +87,7 @@ export interface PublicUserModel {
     email: string;
     // valid_email: boolean;
     is_admin: boolean;
-    organisation: string;
+    organisation: string; // Name of the organisation, stored as user.organisation_id
     country: string;
     user_planned_usage: string;
     user_creation_utc_date_time: string;

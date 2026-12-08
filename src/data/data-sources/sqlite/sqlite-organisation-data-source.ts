@@ -8,7 +8,7 @@ import { queueTransaction } from "./sqlite-transaction-queue";
 
 // The organisations with their number of active users, so that it can be filtered and sorted on
 const ORGANISATION_WITH_USERS = `SELECT o.*,
-       (SELECT COUNT(*) FROM user u WHERE u.organisation = o.organisation_name AND u.deleted IS NULL) AS user_count
+       (SELECT COUNT(*) FROM user u WHERE u.organisation_id = o.organisation_id AND u.deleted IS NULL) AS user_count
   FROM organisation o`;
 
 function run(db: SQLiteDatabaseWrapper, sql: string, params: unknown[] = []): Promise<number> {
@@ -33,17 +33,17 @@ function all(db: SQLiteDatabaseWrapper, sql: string, params: unknown[] = []): Pr
 }
 
 /**
- * The name of the organisation `name` designates, created when absent, as EcoTaxa's
+ * The id of the organisation `name` designates, created when absent, as EcoTaxa's
  * UserBO.get_organization_id: looked up without case and extra spaces, so that a user typing "lov"
- * joins "LOV". An empty name stays empty (no organisation).
+ * joins "LOV". An empty name is no organisation (null).
  */
-export async function resolveOrganisationName(db: SQLiteDatabaseWrapper, name: string): Promise<string> {
+export async function resolveOrganisationId(db: SQLiteDatabaseWrapper, name: string | null | undefined): Promise<number | null> {
     const normalised = normaliseOrganisationName(name ?? "");
-    if (normalised === "") return normalised;
+    if (normalised === "") return null;
     await run(db, `INSERT OR IGNORE INTO organisation (organisation_name, organisation_creation_utc_date_time) VALUES (?, ?);`,
         [normalised, new Date().toISOString()]);
-    const row = await get(db, `SELECT organisation_name FROM organisation WHERE organisation_name = ? LIMIT 1;`, [normalised]);
-    return row ? row.organisation_name : normalised;
+    const row = await get(db, `SELECT organisation_id FROM organisation WHERE organisation_name = ? LIMIT 1;`, [normalised]);
+    return row ? row.organisation_id : null;
 }
 
 export class SQLiteOrganisationDataSource implements OrganisationDataSource {
@@ -122,14 +122,10 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
 
     async updateOne(organisation: OrganisationUpdateModel): Promise<number> {
         return this.inTransaction(async () => {
-            const current = await get(this.db, `SELECT organisation_name FROM organisation WHERE organisation_id = ?;`, [organisation.organisation_id]);
-            if (!current) return 0;
             let changes = 0;
             if (organisation.organisation_name !== undefined) {
                 changes += await run(this.db, `UPDATE organisation SET organisation_name = ? WHERE organisation_id = ?;`,
                     [organisation.organisation_name, organisation.organisation_id]);
-                await run(this.db, `UPDATE user SET organisation = ? WHERE organisation = ? AND deleted IS NULL;`,
-                    [organisation.organisation_name, current.organisation_name]);
             }
             if (organisation.organisation_edmo_id !== undefined) {
                 changes += await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`,
@@ -142,9 +138,7 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
     async merge(target_id: number, merged_ids: number[], target_edmo_id?: number): Promise<void> {
         await this.inTransaction(async () => {
             const placeholders = merged_ids.map(() => "?").join(",");
-            await run(this.db, `UPDATE user SET organisation = (SELECT organisation_name FROM organisation WHERE organisation_id = ?)
-                 WHERE deleted IS NULL
-                   AND organisation IN (SELECT organisation_name FROM organisation WHERE organisation_id IN (${placeholders}));`,
+            await run(this.db, `UPDATE user SET organisation_id = ? WHERE organisation_id IN (${placeholders});`,
                 [target_id, ...merged_ids]);
             await run(this.db, `DELETE FROM organisation WHERE organisation_id IN (${placeholders});`, merged_ids);
             // After the delete: the EDMO id is unique and may still be held by a merged organisation before

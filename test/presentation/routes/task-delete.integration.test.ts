@@ -68,8 +68,8 @@ describe('DELETE /tasks/:task_id (integration)', () => {
         taskDs = new SQLiteTaskDataSource(db)
         taskRepo = new TaskRepositoryImpl(taskDs, new FsAdapter(), path.relative(PROJECT_ROOT, tmp_dir))
 
-        admin_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,organisation,country,user_planned_usage)
-            VALUES ('Ada','Admin','ada@admin.com','x',1,1,'org','FR','research')`)
+        admin_id = await run(db, `INSERT INTO user (first_name,last_name,email,password_hash,valid_email,is_admin,country,user_planned_usage)
+            VALUES ('Ada','Admin','ada@admin.com','x',1,1,'FR','research')`)
 
         const userRepo = new MockUserRepository()
         jest.spyOn(userRepo, 'ensureUserCanBeUsed').mockResolvedValue()

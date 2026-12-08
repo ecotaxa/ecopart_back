@@ -4,9 +4,13 @@ import { UserDataSource } from "../../interfaces/data-sources/user-data-source";
 import { SQLiteDatabaseWrapper } from "../../interfaces/data-sources/database-wrapper";
 import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { sqlIdentifier } from "./sql-identifier"
-import { resolveOrganisationName } from "./sqlite-organisation-data-source"
+import { resolveOrganisationId } from "./sqlite-organisation-data-source"
 
-// const DB_TABLE = "user"
+// The user rows with `organisation`, the name of their organisation, as the API gives it and as the user search
+// filters and sorts on it. A deleted user's is "anonymized", as the user deletion wrote it before 048.
+const USER_ROWS = `(SELECT u.*, CASE WHEN u.deleted IS NOT NULL THEN 'anonymized' ELSE coalesce(o.organisation_name, '') END AS organisation
+    FROM user u LEFT JOIN organisation o ON o.organisation_id = u.organisation_id) AS user`
+
 export class SQLiteUserDataSource implements UserDataSource {
 
     private db: SQLiteDatabaseWrapper
@@ -16,9 +20,9 @@ export class SQLiteUserDataSource implements UserDataSource {
     }
 
     async ensureSeedUser(user: UserSeedModel): Promise<void> {
-        user = { ...user, organisation: await resolveOrganisationName(this.db, user.organisation) };
-        const sql = `INSERT OR IGNORE INTO user (first_name, last_name, email, password_hash, valid_email, is_admin, organisation, country, user_planned_usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`;
-        const params = [user.first_name, user.last_name, user.email, user.password_hash, 1, 0, user.organisation, user.country, user.user_planned_usage];
+        const organisation_id = await resolveOrganisationId(this.db, user.organisation);
+        const sql = `INSERT OR IGNORE INTO user (first_name, last_name, email, password_hash, valid_email, is_admin, organisation_id, country, user_planned_usage) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`;
+        const params = [user.first_name, user.last_name, user.email, user.password_hash, 1, 0, organisation_id, user.country, user.user_planned_usage];
         return await new Promise((resolve, reject) => {
             this.db.run(sql, params, function (err) {
                 if (err) reject(err); else resolve();
@@ -27,12 +31,12 @@ export class SQLiteUserDataSource implements UserDataSource {
     }
 
     async create(user: UserRequestCreationModel): Promise<number> {
-        user = { ...user, organisation: await resolveOrganisationName(this.db, user.organisation) };
+        const organisation_id = await resolveOrganisationId(this.db, user.organisation);
         // Explicit ISO 8601 UTC timestamp — see note in sqlite-task-data-source about why
         // we no longer rely on `DEFAULT CURRENT_TIMESTAMP`.
-        const params = [user.first_name, user.last_name, user.email, user.confirmation_code, user.password, user.organisation, user.country, user.user_planned_usage, new Date().toISOString()]
+        const params = [user.first_name, user.last_name, user.email, user.confirmation_code, user.password, organisation_id, user.country, user.user_planned_usage, new Date().toISOString()]
         const placeholders = params.map(() => '(?)').join(','); // TODO create tool funct
-        const sql = `INSERT INTO user (first_name, last_name, email, confirmation_code, password_hash, organisation, country, user_planned_usage, user_creation_utc_date_time) VALUES (` + placeholders + `);`;
+        const sql = `INSERT INTO user (first_name, last_name, email, confirmation_code, password_hash, organisation_id, country, user_planned_usage, user_creation_utc_date_time) VALUES (` + placeholders + `);`;
 
         return await new Promise((resolve, reject) => {
             this.db.run(sql, params, function (err) {
@@ -49,12 +53,12 @@ export class SQLiteUserDataSource implements UserDataSource {
     }
 
     async createMigratedUser(user: UserMigrationRequestModel, password_hash: string): Promise<number> {
-        user = { ...user, organisation: await resolveOrganisationName(this.db, user.organisation) };
+        const organisation_id = await resolveOrganisationId(this.db, user.organisation);
         // Migrated legacy users are created already-validated (valid_email=1), with their old
         // EcoPart id preserved and legacy_password_set=0 until they set a new password.
-        const params = [user.first_name, user.last_name, user.email, password_hash, 1, user.legacy_ecopart_user_id, 0, user.organisation, user.country, user.user_planned_usage, new Date().toISOString()]
+        const params = [user.first_name, user.last_name, user.email, password_hash, 1, user.legacy_ecopart_user_id, 0, organisation_id, user.country, user.user_planned_usage, new Date().toISOString()]
         const placeholders = params.map(() => '(?)').join(',');
-        const sql = `INSERT INTO user (first_name, last_name, email, password_hash, valid_email, legacy_ecopart_user_id, legacy_password_set, organisation, country, user_planned_usage, user_creation_utc_date_time) VALUES (` + placeholders + `);`;
+        const sql = `INSERT INTO user (first_name, last_name, email, password_hash, valid_email, legacy_ecopart_user_id, legacy_password_set, organisation_id, country, user_planned_usage, user_creation_utc_date_time) VALUES (` + placeholders + `);`;
 
         return await new Promise((resolve, reject) => {
             this.db.run(sql, params, function (err) {
@@ -71,7 +75,7 @@ export class SQLiteUserDataSource implements UserDataSource {
 
     async getLegacyUsersWithoutPassword(): Promise<UserResponseModel[]> {
         // Migrated legacy users who have not set their new password yet (and are not deleted).
-        const sql = `SELECT * FROM user WHERE legacy_ecopart_user_id IS NOT NULL AND legacy_password_set = 0 AND deleted IS NULL;`;
+        const sql = `SELECT * FROM ${USER_ROWS} WHERE legacy_ecopart_user_id IS NOT NULL AND legacy_password_set = 0 AND deleted IS NULL;`;
         return await new Promise((resolve, reject) => {
             this.db.all(sql, [], (err, rows) => {
                 if (err) {
@@ -101,7 +105,7 @@ export class SQLiteUserDataSource implements UserDataSource {
 
     async getAll(options: PreparedSearchOptions): Promise<SearchResult<UserResponseModel>> {
         // Get the limited rows and the total count of rows //  WHERE your_condition
-        let sql = `SELECT *, (SELECT COUNT(*) FROM user`
+        let sql = `SELECT *, (SELECT COUNT(*) FROM ${USER_ROWS}`
         const params: any[] = []
         let filtering_sql = ""
         const params_filtering: any[] = []
@@ -151,7 +155,7 @@ export class SQLiteUserDataSource implements UserDataSource {
         // Add params_filtering to params
         params.push(...params_filtering)
 
-        sql += `) AS total_count FROM user`
+        sql += `) AS total_count FROM ${USER_ROWS}`
 
         // Add filtering_sql to sql
         sql += filtering_sql
@@ -210,10 +214,11 @@ export class SQLiteUserDataSource implements UserDataSource {
 
     // Returns the number of lines updates
     async updateOne(user: UserUpdateModel): Promise<number> {
-        const { user_id, ...userData } = user; // Destructure the user object
-        // The organisation of an active user is one of the referential's names; a deleted user's is anonymized
-        if (userData.organisation !== undefined && userData.deleted === undefined) {
-            userData.organisation = await resolveOrganisationName(this.db, userData.organisation);
+        const { user_id, organisation, ...rest } = user; // Destructure the user object
+        const userData: Record<string, unknown> = rest;
+        // The name becomes the id of the referential's organisation, created when absent; a deleted user has none
+        if (organisation !== undefined) {
+            userData.organisation_id = user.deleted !== undefined ? null : await resolveOrganisationId(this.db, organisation);
         }
 
         const params: any[] = []
@@ -254,7 +259,7 @@ export class SQLiteUserDataSource implements UserDataSource {
         // remove last AND
         placeholders = placeholders.slice(0, -4);
         // form final sql
-        const sql = `SELECT * FROM user WHERE ` + placeholders + `LIMIT 1;`;
+        const sql = `SELECT * FROM ${USER_ROWS} WHERE ` + placeholders + `LIMIT 1;`;
         return await new Promise((resolve, reject) => {
             this.db.get(sql, params, (err, row) => {
                 if (err) {
@@ -318,7 +323,7 @@ export class SQLiteUserDataSource implements UserDataSource {
         // name typed once (typo, abandoned sign-up) would stay offered to everyone until an admin deletes it.
         const sql = `SELECT o.organisation_name AS organisation FROM organisation o
              WHERE o.organisation_edmo_id IS NOT NULL
-                OR EXISTS (SELECT 1 FROM user u WHERE u.organisation = o.organisation_name AND u.deleted IS NULL)
+                OR EXISTS (SELECT 1 FROM user u WHERE u.organisation_id = o.organisation_id AND u.deleted IS NULL)
              ORDER BY o.organisation_name ASC;`;
         return await new Promise((resolve, reject) => {
             this.db.all(sql, [], (err, rows) => {
