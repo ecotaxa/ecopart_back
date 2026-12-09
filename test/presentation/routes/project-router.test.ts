@@ -128,6 +128,7 @@ describe("Project Router", () => {
     let mockListShipsUseCase: ListShipsUseCase;
     let mockGetSampleUseCase: GetSampleUseCase;
     let mockGetSampleQcGraphsUseCase: { execute: jest.Mock }
+    let mockSetSampleVisualQcUseCase: { execute: jest.Mock }
     let mockPreviewSamplesQcGraphsUseCase: { execute: jest.Mock }
 
     beforeAll(() => {
@@ -158,9 +159,10 @@ describe("Project Router", () => {
         mockGetProjectStatsUseCase = new MockGetProjectStatsUseCase()
         mockGetProjectsQcStatesUseCase = { execute: jest.fn() }
         mockGetSampleQcGraphsUseCase = { execute: jest.fn() }
+        mockSetSampleVisualQcUseCase = { execute: jest.fn() }
         mockPreviewSamplesQcGraphsUseCase = { execute: jest.fn() }
 
-        server.use("/projects", ProjectRouter(mockMiddlewareAuth, middlewareProjectValidation, middlewareSampleValidation, mockCreateProjectUseCase, mockDeleteProjectUseCase, mockUpdateProjectUseCase, mockSearchProjectsUseCase, {} as any, mockBackupProjectUseCase, mockExportBackupProjectUseCase, mockListImportableSamplesUseCase, mockImportSamplesUseCase, mockDeleteSampleUseCase, mockSearchSamplesUseCase, mockListImportableEcoTaxaSamplesUseCase, mockImportEcoTaxaSamplesUseCase, mockDeleteEcoTaxaSamplesUseCase, mockSearchEcoTaxaSamplesUseCase, mockListImportableCTDSamplesUseCase, mockImportCTDSamplesUseCase, mockListImportedCTDSamplesUseCase, mockDeleteImportedCTDSamplesUseCase, mockListShipsUseCase, {} as any, mockGetSampleQcGraphsUseCase, {} as any, mockPreviewSamplesQcGraphsUseCase, {} as any, mockGetSampleUseCase, mockGetProjectStatsUseCase, mockGetProjectsQcStatesUseCase))
+        server.use("/projects", ProjectRouter(mockMiddlewareAuth, middlewareProjectValidation, middlewareSampleValidation, mockCreateProjectUseCase, mockDeleteProjectUseCase, mockUpdateProjectUseCase, mockSearchProjectsUseCase, {} as any, mockBackupProjectUseCase, mockExportBackupProjectUseCase, mockListImportableSamplesUseCase, mockImportSamplesUseCase, mockDeleteSampleUseCase, mockSearchSamplesUseCase, mockListImportableEcoTaxaSamplesUseCase, mockImportEcoTaxaSamplesUseCase, mockDeleteEcoTaxaSamplesUseCase, mockSearchEcoTaxaSamplesUseCase, mockListImportableCTDSamplesUseCase, mockImportCTDSamplesUseCase, mockListImportedCTDSamplesUseCase, mockDeleteImportedCTDSamplesUseCase, mockListShipsUseCase, {} as any, mockGetSampleQcGraphsUseCase, mockSetSampleVisualQcUseCase, mockPreviewSamplesQcGraphsUseCase, {} as any, mockGetSampleUseCase, mockGetProjectStatsUseCase, mockGetProjectsQcStatesUseCase))
     })
 
     beforeEach(() => {
@@ -1305,6 +1307,27 @@ describe("Project Router", () => {
             const response = await request(server).post("/projects/1/samples/qc-graphs-preview").send({ sample_names: ["s1"] })
             expect(response.status).toBe(422)
             expect(response.body).toStrictEqual({ errors: ["Sample has too many images to be read at once"] })
+        });
+    });
+
+    describe("PATCH /projects/:project_id/samples/:sample_id/visual-qc", () => {
+        test("puts a sample back to PENDING : ok", async () => {
+            mockSetSampleVisualQcUseCase.execute.mockResolvedValue({ sample_id: 2, visual_qc_status_label: "PENDING" })
+            const response = await request(server).patch("/projects/1/samples/2/visual-qc").send({ visual_qc_status_label: "PENDING" })
+            expect(response.status).toBe(200)
+            expect(response.body).toStrictEqual({ sample_id: 2, visual_qc_status_label: "PENDING" })
+            expect(mockSetSampleVisualQcUseCase.execute).toBeCalledWith(expect.anything(), 1, 2, "PENDING", undefined)
+        });
+        test("a rejection without a reason answers 422 : ko", async () => {
+            mockSetSampleVisualQcUseCase.execute.mockRejectedValue(new Error("A rejected sample needs a comment saying why"))
+            const response = await request(server).patch("/projects/1/samples/2/visual-qc").send({ visual_qc_status_label: "REJECTED" })
+            expect(response.status).toBe(422)
+            expect(response.body).toStrictEqual({ errors: ["A rejected sample needs a comment saying why"] })
+        });
+        test("a non-member answers 403 : ko", async () => {
+            mockSetSampleVisualQcUseCase.execute.mockRejectedValue(new Error("Logged user cannot validate samples in this project"))
+            const response = await request(server).patch("/projects/1/samples/2/visual-qc").send({ visual_qc_status_label: "VALIDATED" })
+            expect(response.status).toBe(403)
         });
     });
 

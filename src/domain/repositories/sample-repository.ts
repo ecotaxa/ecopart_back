@@ -2253,7 +2253,7 @@ export class SampleRepositoryImpl implements SampleRepository {
 
     // Visual-QC write. Bypasses the standardUpdateManySamples whitelist (which only allows
     // ecotaxa/ctd fields) and writes the four QC audit fields directly via updateMany.
-    async setSampleVisualQc(sample_id: number, visual_qc_status_id: number, visual_qc_validator_user_id: number, comment: string | null, validated_at: string): Promise<number> {
+    async setSampleVisualQc(sample_id: number, visual_qc_status_id: number, visual_qc_validator_user_id: number, comment: string | null, validated_at: string | null): Promise<number> {
         return await this.sampleDataSource.updateMany(
             {
                 visual_qc_status_id,
