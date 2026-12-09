@@ -9259,7 +9259,7 @@
     "/projects/{project_id}/samples/{sample_id}/visual-qc": {
       "patch": {
         "summary": "Record a sample's visual-QC decision",
-        "description": "Validates or rejects a sample after the user reviews its QC graphs. Sets the\nvisual QC status and records who decided, when, and an optional comment. Allowed\nfor admins or any member of the project. A sample must be VALIDATED before it can\nbe sent to EcoTaxa or exported.\n",
+        "description": "Validates or rejects a sample after the user reviews its QC graphs, or puts it back to\nPENDING. Sets the visual QC status and records who decided, when (empty for PENDING) and\nthe comment. REJECTED means the sample is to be redone in Zooprocess or UVPapp and needs a\ncomment saying why. Only the last decision is kept. Allowed for admins or any member of the\nproject. A sample must be VALIDATED before it can be sent to EcoTaxa or exported; changing\nthe status of a sample already sent to EcoTaxa does not touch EcoTaxa.\n",
         "tags": [
           "Samples"
         ],
@@ -9299,13 +9299,15 @@
                   "visual_qc_status_label": {
                     "type": "string",
                     "enum": [
+                      "PENDING",
                       "VALIDATED",
                       "REJECTED"
                     ]
                   },
                   "comment": {
                     "type": "string",
-                    "nullable": true
+                    "nullable": true,
+                    "description": "Required (not blank) for REJECTED."
                   }
                 }
               }
@@ -9326,7 +9328,7 @@
             "description": "Sample, project, or QC status not found."
           },
           "422": {
-            "description": "Validation error, or invalid visual QC status."
+            "description": "Validation error, invalid visual QC status, or REJECTED without a comment."
           },
           "500": {
             "description": "Internal server error."

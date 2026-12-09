@@ -2042,10 +2042,12 @@ export default function ProjectRouter(
      *   patch:
      *     summary: Record a sample's visual-QC decision
      *     description: |
-     *       Validates or rejects a sample after the user reviews its QC graphs. Sets the
-     *       visual QC status and records who decided, when, and an optional comment. Allowed
-     *       for admins or any member of the project. A sample must be VALIDATED before it can
-     *       be sent to EcoTaxa or exported.
+     *       Validates or rejects a sample after the user reviews its QC graphs, or puts it back to
+     *       PENDING. Sets the visual QC status and records who decided, when (empty for PENDING) and
+     *       the comment. REJECTED means the sample is to be redone in Zooprocess or UVPapp and needs a
+     *       comment saying why. Only the last decision is kept. Allowed for admins or any member of the
+     *       project. A sample must be VALIDATED before it can be sent to EcoTaxa or exported; changing
+     *       the status of a sample already sent to EcoTaxa does not touch EcoTaxa.
      *     tags: [Samples]
      *     security:
      *       - cookieAccessToken: []
@@ -2070,10 +2072,11 @@ export default function ProjectRouter(
      *             properties:
      *               visual_qc_status_label:
      *                 type: string
-     *                 enum: [VALIDATED, REJECTED]
+     *                 enum: [PENDING, VALIDATED, REJECTED]
      *               comment:
      *                 type: string
      *                 nullable: true
+     *                 description: Required (not blank) for REJECTED.
      *     responses:
      *       200:
      *         description: The updated sample.
@@ -2084,7 +2087,7 @@ export default function ProjectRouter(
      *       404:
      *         description: Sample, project, or QC status not found.
      *       422:
-     *         description: Validation error, or invalid visual QC status.
+     *         description: Validation error, invalid visual QC status, or REJECTED without a comment.
      *       500:
      *         description: Internal server error.
      */
@@ -2097,6 +2100,7 @@ export default function ProjectRouter(
             if (err.message === "User cannot be used") res.status(403).send({ errors: [err.message] })
             else if (err.message === "Logged user cannot validate samples in this project") res.status(403).send({ errors: [err.message] })
             else if (err.message === "Invalid visual QC status") res.status(422).send({ errors: [err.message] })
+            else if (err.message === "A rejected sample needs a comment saying why") res.status(422).send({ errors: [err.message] })
             else if (err.message === "Cannot find sample" || err.message === "Cannot find updated sample") res.status(404).send({ errors: [err.message] })
             else if (err.message === "Sample does not belong to project") res.status(404).send({ errors: [err.message] })
             else if (err.message === "Visual QC status not found") res.status(404).send({ errors: [err.message] })

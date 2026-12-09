@@ -27,7 +27,7 @@ export class MiddlewareSampleValidation implements IMiddlewareSampleValidation {
     rulesSetVisualQc = [
         body('visual_qc_status_label')
             .isString().bail()
-            .isIn(['VALIDATED', 'REJECTED']).withMessage('visual_qc_status_label must be VALIDATED or REJECTED.'),
+            .isIn(['PENDING', 'VALIDATED', 'REJECTED']).withMessage('visual_qc_status_label must be PENDING, VALIDATED or REJECTED.'),
         body('comment').optional({ nullable: true })
             .isString().withMessage('comment must be a string.'),
         (req: Request, res: Response, next: NextFunction) => {

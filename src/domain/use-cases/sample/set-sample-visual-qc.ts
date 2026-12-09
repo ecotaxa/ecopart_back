@@ -5,7 +5,7 @@ import { SampleRepository } from "../../interfaces/repositories/sample-repositor
 import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { SetSampleVisualQcUseCase } from "../../interfaces/use-cases/sample/set-sample-visual-qc";
 
-const ALLOWED_STATUSES = ["VALIDATED", "REJECTED"];
+const ALLOWED_STATUSES = ["PENDING", "VALIDATED", "REJECTED"];
 
 export class SetSampleVisualQc implements SetSampleVisualQcUseCase {
     userRepository: UserRepository;
@@ -25,6 +25,11 @@ export class SetSampleVisualQc implements SetSampleVisualQcUseCase {
         if (!ALLOWED_STATUSES.includes(visual_qc_status_label)) {
             throw new Error("Invalid visual QC status");
         }
+        const cleaned_comment = comment?.trim() || null;
+        // REJECTED means "to redo in Zooprocess or UVPapp": whoever picks the sample up needs the reason.
+        if (visual_qc_status_label === "REJECTED" && cleaned_comment === null) {
+            throw new Error("A rejected sample needs a comment saying why");
+        }
 
         const sample = await this.sampleRepository.getSample({ sample_id });
         if (!sample) throw new Error("Cannot find sample");
@@ -37,8 +42,9 @@ export class SetSampleVisualQc implements SetSampleVisualQcUseCase {
             sample_id,
             status.visual_qc_status_id,
             current_user.user_id,
-            comment ?? null,
-            new Date().toISOString()
+            cleaned_comment,
+            // A sample put back to PENDING has no decision: its decision date stays empty, as after an import.
+            visual_qc_status_label === "PENDING" ? null : new Date().toISOString()
         );
         if (nb_updated === 0) throw new Error("Cannot update sample visual QC");
 

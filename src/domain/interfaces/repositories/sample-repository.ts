@@ -75,7 +75,7 @@ export interface SampleRepository {
     // work entry of the sample lacks. Only the work entry is looked at.
     checkUvp5WorkFiles(root_folder_path: string, sample_name: string): Promise<Uvp5WorkFilesCheckModel>;
     // Records a visual-QC decision (status + validator + timestamp + optional comment).
-    setSampleVisualQc(sample_id: number, visual_qc_status_id: number, visual_qc_validator_user_id: number, comment: string | null, validated_at: string): Promise<number>;
+    setSampleVisualQc(sample_id: number, visual_qc_status_id: number, visual_qc_validator_user_id: number, comment: string | null, validated_at: string | null): Promise<number>;
 
     // UVP5 → UVP6 pivot
     // Converts the stored work.zip of a UVP5 sample into <sample>/pivot/<sample>_Particule.zip.
