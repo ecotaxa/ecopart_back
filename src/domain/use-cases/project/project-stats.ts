@@ -1,6 +1,6 @@
 import { ExploreEcoTaxaSummary, ExploreSummary, StoredEcoTaxaStats } from "../../entities/explore";
 import { ProjectResponseModel } from "../../entities/project";
-import { ProjectQcStateModel, ProjectQcWarning, ProjectStatsAcquisitionFrequency, ProjectStatsEcoTaxa, ProjectStatsMap, ProjectStatsMapSample, ProjectStatsPrivacy, ProjectStatsRawBackup, ProjectStatsSampleRow, ProjectStatsSamples } from "../../entities/project-stats";
+import { ProjectQcStateModel, ProjectQcWarning, ProjectStatsAcquisitionFrequency, ProjectStatsEcoTaxa, ProjectStatsMap, ProjectStatsMapSample, ProjectStatsPrivacy, ProjectStatsRawBackup, ProjectStatsSampleRow, ProjectStatsSamples, ProjectStatsSamplingDates } from "../../entities/project-stats";
 import { computeProjectPrivacy, privacyMilestones } from "../../utils/project-privacy";
 import { classificationSharesOf, objectCountsOf, toSampleStat, totalOf } from "../explore/explore-ecotaxa";
 import { esdMm } from "../export/binned-computation";
@@ -196,6 +196,19 @@ export function summarizeAcquisitionFrequencies(samples: ProjectStatsSampleRow[]
         }));
 }
 
+// The readable sampling dates by sample type, earliest first, as ISO strings.
+export function collectSamplingDates(samples: ProjectStatsSampleRow[]): ProjectStatsSamplingDates {
+    const depth: number[] = [];
+    const time: number[] = [];
+    for (const sample of samples) {
+        const at = Date.parse(sample.sampling_utc_date_time);
+        if (!Number.isFinite(at)) continue;
+        (sample.sample_type_label === "Depth" ? depth : time).push(at);
+    }
+    const iso = (times: number[]) => times.sort((a, b) => a - b).map(at => new Date(at).toISOString());
+    return { depth: iso(depth), time: iso(time) };
+}
+
 export function buildProjectStatsSamples(summary: ExploreSummary | null, samples: ProjectStatsSampleRow[], project: ProjectResponseModel, now: Date): ProjectStatsSamples {
     return {
         sample_types: summary?.sample_types ?? { depth: 0, time: 0, total: 0 },
@@ -210,6 +223,7 @@ export function buildProjectStatsSamples(summary: ExploreSummary | null, samples
         nb_suspicious_pressures: countSuspiciousPressures(samples),
         unfiltered_uvp5hd: project.instrument_model === FILTERED_INSTRUMENT_MODEL && !project.filtered_project,
         acquisition_frequencies: summarizeAcquisitionFrequencies(samples),
+        sampling_dates: collectSamplingDates(samples),
     };
 }
 

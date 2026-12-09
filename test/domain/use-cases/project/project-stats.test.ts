@@ -19,6 +19,7 @@ import {
     MAX_PLAUSIBLE_PRESSURE_DBAR,
     MIN_PLAUSIBLE_PRESSURE_DBAR,
     summarizeAcquisitionFrequencies,
+    collectSamplingDates,
 } from "../../../../src/domain/use-cases/project/project-stats";
 import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
 import { exploreProject, projectStatsSample } from "../explore/explore-fixtures";
@@ -239,6 +240,30 @@ describe("Project statistics builders", () => {
         });
     });
 
+    describe("collectSamplingDates", () => {
+        test("depth and time samples : their dates apart, earliest first, as ISO strings", () => {
+            const samples = [
+                projectStatsSample({ sampling_utc_date_time: "2024-06-13T08:05:00Z" }),
+                projectStatsSample({ sample_type_label: "Time", sampling_utc_date_time: "2024-09-01T00:00:00Z" }),
+                projectStatsSample({ sampling_utc_date_time: "2024-06-12T10:20:00Z" }),
+                projectStatsSample({ sample_type_label: "Time", sampling_utc_date_time: "2024-08-01T12:00:00+02:00" }),
+            ];
+            expect(collectSamplingDates(samples)).toEqual({
+                depth: ["2024-06-12T10:20:00.000Z", "2024-06-13T08:05:00.000Z"],
+                time: ["2024-08-01T10:00:00.000Z", "2024-09-01T00:00:00.000Z"],
+            });
+        });
+
+        test("an unreadable date : left out, two samples at the same date : both kept", () => {
+            const samples = [
+                projectStatsSample({ sampling_utc_date_time: "not a date" }),
+                projectStatsSample(),
+                projectStatsSample(),
+            ];
+            expect(collectSamplingDates(samples)).toEqual({ depth: ["2024-06-12T10:20:00.000Z", "2024-06-12T10:20:00.000Z"], time: [] });
+        });
+    });
+
     describe("buildProjectStatsSamples", () => {
         const summary: ExploreSummary = {
             counts: { projects: 1, samples: 2, particles: 10, images: 5 },
@@ -269,6 +294,7 @@ describe("Project statistics builders", () => {
                 acquisition_frequencies: [
                     { frequency_hz: 20, nb_samples: 2, first_sampling_utc_date_time: "2022-01-01T00:00:00.000Z", last_sampling_utc_date_time: "2024-06-12T10:20:00.000Z" },
                 ],
+                sampling_dates: { depth: ["2022-01-01T00:00:00.000Z", "2024-06-12T10:20:00.000Z"], time: [] },
             });
         });
 
@@ -294,6 +320,7 @@ describe("Project statistics builders", () => {
                 nb_suspicious_pressures: 0,
                 unfiltered_uvp5hd: false,
                 acquisition_frequencies: [],
+                sampling_dates: { depth: [], time: [] },
             });
         });
     });
