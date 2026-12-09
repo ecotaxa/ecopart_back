@@ -127,6 +127,7 @@ describe("GetProjectStats use case", () => {
                 acquisition_frequencies: [
                     { frequency_hz: 20, nb_samples: 2, first_sampling_utc_date_time: "2024-06-12T10:20:00.000Z", last_sampling_utc_date_time: "2024-06-12T10:20:00.000Z" },
                 ],
+                sampling_dates: { depth: ["2024-06-12T10:20:00.000Z", "2024-06-12T10:20:00.000Z"], time: [] },
             },
             ecotaxa: {
                 linked: true,

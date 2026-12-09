@@ -78,6 +78,15 @@ export interface ProjectStatsSamples {
     nb_suspicious_pressures: number;              // min pressure below -5 dbar, max above the instrument rating, depth samples without a positive max
     unfiltered_uvp5hd: boolean;                   // a UVP5HD project whose data were not declared filtered
     acquisition_frequencies: ProjectStatsAcquisitionFrequency[];  // one per configured frequency, the earliest sampled first
+    sampling_dates: ProjectStatsSamplingDates;
+}
+
+// When the project has data: the sampling date of each sample, by sample type, earliest first. A
+// sample has a single date (a time series too), so the periods without data are the gaps between
+// them; unreadable dates are left out, the suspicious dates warning counts them.
+export interface ProjectStatsSamplingDates {
+    depth: string[];
+    time: string[];
 }
 
 // The samples acquired at one configured frequency, and when: a recap, not a warning, since a

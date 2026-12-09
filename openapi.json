@@ -2959,6 +2959,35 @@
             "items": {
               "$ref": "#/components/schemas/ProjectStatsAcquisitionFrequency"
             }
+          },
+          "sampling_dates": {
+            "type": "object",
+            "description": "When the project has data: the sampling date of each sample, by sample type, earliest first. A sample has a single date (a time series too); unreadable dates are left out (nb_suspicious_dates counts them).",
+            "properties": {
+              "depth": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "example": [
+                  "2024-06-12T10:20:00.000Z",
+                  "2024-06-13T08:05:00.000Z"
+                ]
+              },
+              "time": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "example": []
+              }
+            },
+            "required": [
+              "depth",
+              "time"
+            ]
           }
         },
         "required": [
@@ -2969,7 +2998,8 @@
           "max_pressure_histogram",
           "nb_instrument_parameter_mismatches",
           "nb_suspicious_dates",
-          "nb_suspicious_pressures"
+          "nb_suspicious_pressures",
+          "sampling_dates"
         ]
       },
       "ProjectStatsAcquisitionFrequency": {
