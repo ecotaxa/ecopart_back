@@ -35,7 +35,11 @@ Structural, to keep in mind (not fixable in EcoPart alone):
   - UVP5: no link to the image in EcoTaxa (`orig_id` is the vignette number, `objtime` the start of the profile for every object). The vignettes are numbered in acquisition order and their depth never decreased on the 4 local omer2 samples, whose datfile goes up and down: Zooprocess seems to cut the descent only. Proposal: the same running-maximum rule on the vignettes in their order. To check on real UVP5 projects of the production EcoTaxa first.
 - EcoTaxa concentrations of time series: not drawn (the card says "coming soon"). Legacy EcoPart computed a 1 h histogram from `objdate` + `objtime` (`GenerateTaxonomyHistogram`) but never drew it.
 - Access request endpoint: the front opens a `mailto:` to the managers for now.
-- "Export selection" button of the exportable tab: not wired to the export routes yet.
+- "Export selection" page (front, 14 Dec 2026), fed by `POST /explore/export-selection`:
+  - No size estimate for the archive recovery: the page only says the size is known when the task ends. To do if asked: sum the sizes of the stored sample folders (a `du` per sample is too slow for a page load, the size would have to be kept on the sample at import).
+  - The number of rows of the binned export is estimated by the front for depth profiles only (summed depth extent / bin size); nothing for time series, whose duration is not in the sample table.
+  - The samples whose pivot cannot be read are only known when the task ends (WARNING lines of its log), not announced on the page.
+  - EcoTaxa per bin, CTD per bin, custom bin bounds, the ODV format and the unified particle export are shown greyed ("next version").
 - Renaming / grouping of EcoTaxa categories (modal of the mockups).
 - Samples imported before the ISO conversion keep their UVP date formats (`20120520080213`, `20230406-144332-820`). Explore reads them (`EXPLORE_SAMPLING_TIME` in `sqlite-sample-data-source.ts`), but the oldest-sample date of the privacy delays ignores them (`OLDEST_SAMPLE_UTC_DATE_TIME_SQL`), so a project with only such samples stays private. A migration converting them to ISO would align both.
 

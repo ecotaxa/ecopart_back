@@ -724,7 +724,7 @@ describeE2E("End-to-end: UVP6 import (samples / CTD / EcoTaxa, with and without 
     })
 
     // ─── Phase 9: Export raw data (metadata + LPM + CTD + EcoTaxa) ───────
-    test("POST /exports/raw should export all types for the imported samples into one ZIP", async () => {
+    test("POST /exports/archive should export all types for the imported samples into one ZIP", async () => {
         // Resolve the sample ids of the just-imported samples.
         const samplesRes = await request(server)
             .get(`/projects/${capturedProjectId}/samples/?page=1&limit=20`)
@@ -735,14 +735,14 @@ describeE2E("End-to-end: UVP6 import (samples / CTD / EcoTaxa, with and without 
 
         // Missing ecotaxa_exclude_not_living while requesting ecotaxa must be rejected.
         const invalidRes = await request(server)
-            .post("/exports/raw")
+            .post("/exports/archive")
             .set("Cookie", cookieHeader())
             .send({ sample_ids, export_types: ["ecotaxa"] })
         expect(invalidRes.status).toBe(422)
 
         // Full export: all four types in a single ZIP, living-only EcoTaxa objects.
         const exportRes = await request(server)
-            .post("/exports/raw")
+            .post("/exports/archive")
             .set("Cookie", cookieHeader())
             .send({
                 sample_ids,

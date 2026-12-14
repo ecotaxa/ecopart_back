@@ -39,6 +39,14 @@ describe("size classes", () => {
         expect(sizeClassSuffix(43)).toBe("20600um_26000um");
         expect(sizeClassSuffix(44)).toBe("26000um_inf");
     });
+
+    test("the suffixes of the reduced classes come from the reduced bounds", () => {
+        expect(sizeClassSuffix(0, PART_RED_CLASS_LIMITS_MM)).toBe("1um_2um");
+        expect(sizeClassSuffix(5, PART_RED_CLASS_LIMITS_MM)).toBe("32um_64um");
+        expect(sizeClassSuffix(6, PART_RED_CLASS_LIMITS_MM)).toBe("64um_128um");
+        expect(sizeClassSuffix(10, PART_RED_CLASS_LIMITS_MM)).toBe("1020um_2050um");
+        expect(sizeClassSuffix(14, PART_RED_CLASS_LIMITS_MM)).toBe("16400um_inf");
+    });
 });
 
 describe("reduced size classes", () => {

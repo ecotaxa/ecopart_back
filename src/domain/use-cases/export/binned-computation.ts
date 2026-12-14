@@ -1,6 +1,6 @@
-import { PivotImageRecord } from "../../entities/binned-export";
+import { BinnedExportSizeClasses, PivotImageRecord } from "../../entities/binned-export";
 import { BINNED_MAX_BINS_PER_SAMPLE, NA } from "../../constants/binned-export";
-import { PART_DET_CLASS_LIMITS_MM, SIZE_CLASS_COUNT, sizeClassOfEsd, sizeClassSuffix } from "../../constants/size-classes";
+import { detailedClassesOf, PART_DET_CLASS_LIMITS_MM, PART_RED_CLASS_LIMITS_MM, REDUCED_CLASS_COUNT, SIZE_CLASS_COUNT, sizeClassOfEsd, sizeClassSuffix } from "../../constants/size-classes";
 import { normalizeBound, numericBound } from "../sample/qc-graphs-builder";
 import { serialize } from "./tsv";
 import type { TableColumn, TableColumnType, TableValue } from "./table";
@@ -449,26 +449,43 @@ export const SIZE_CLASS_BLOCK_TYPES: Record<SizeClassBlock, TableColumnType> = {
     black_intensity: "double",
 };
 
+/* The table is written in detailed classes (the 45 EcoPart computes) or in reduced ones (15, each
+ * the sum of three consecutive detailed classes, as the Explore graphs). Below, `class_indexes`
+ * are indexes in the scale asked for, and `size_classes` says which one. */
+
+// The detailed classes behind an exported class: itself, or the three a reduced class sums.
+function detailedMembers(class_index: number, size_classes: BinnedExportSizeClasses): number[] {
+    return size_classes === "reduced" ? detailedClassesOf(class_index) : [class_index];
+}
+
+// Column suffix of an exported class, from the bounds of its scale: `50p8um_64um`, or `64um_128um` reduced.
+export function exportedClassSuffix(class_index: number, size_classes: BinnedExportSizeClasses = "detailed"): string {
+    return sizeClassSuffix(class_index, size_classes === "reduced" ? PART_RED_CLASS_LIMITS_MM : PART_DET_CLASS_LIMITS_MM);
+}
+
 // The classes written: those visible on at least one exported sample (one table for every
-// instrument, Q27 provisional), NA where a sample cannot see one.
-export function exportedSizeClasses(visible_per_sample: boolean[][]): number[] {
+// instrument, Q27 provisional), NA where a sample cannot see one. A reduced class is visible
+// when one of its detailed classes is.
+export function exportedSizeClasses(visible_per_sample: boolean[][], size_classes: BinnedExportSizeClasses = "detailed"): number[] {
     const classes: number[] = [];
-    for (let class_index = 0; class_index < SIZE_CLASS_COUNT; class_index++) {
-        if (visible_per_sample.some((visible) => visible[class_index])) classes.push(class_index);
+    const count = size_classes === "reduced" ? REDUCED_CLASS_COUNT : SIZE_CLASS_COUNT;
+    for (let class_index = 0; class_index < count; class_index++) {
+        const members = detailedMembers(class_index, size_classes);
+        if (visible_per_sample.some((visible) => members.some((d) => visible[d]))) classes.push(class_index);
     }
     return classes;
 }
 
-export function particleTableColumns(class_indexes: number[], black_blocks = false): TableColumn[] {
+export function particleTableColumns(class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): TableColumn[] {
     return [
         ...PARTICLE_CONTEXT_COLUMNS.map((name) => ({ name, type: PARTICLE_CONTEXT_COLUMN_TYPES[name] })),
         ...PIXEL_COLUMNS.map((name) => ({ name, type: PIXEL_COLUMN_TYPE })),
-        ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => ({ name: `${block}_${sizeClassSuffix(class_index)}`, type: SIZE_CLASS_BLOCK_TYPES[block] }))),
+        ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => ({ name: `${block}_${exportedClassSuffix(class_index, size_classes)}`, type: SIZE_CLASS_BLOCK_TYPES[block] }))),
     ];
 }
 
-export function particleColumns(class_indexes: number[], black_blocks = false): string[] {
-    return particleTableColumns(class_indexes, black_blocks).map((column) => column.name);
+export function particleColumns(class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): string[] {
+    return particleTableColumns(class_indexes, black_blocks, size_classes).map((column) => column.name);
 }
 
 // Where a row can lack a value, and what the lack means. The two never share a column (a test
@@ -480,28 +497,37 @@ export function particleColumns(class_indexes: number[], black_blocks = false): 
 export const PARTICLE_NOT_APPLICABLE_COLUMNS = ["subsample_utc_date_time_start", "subsample_utc_date_time_stop", "subsample_depth_start", "subsample_depth_stop"];
 // `NA`, no value exists: a class the sample cannot see, a bin without imaged volume, a mean grey
 // without particle, black images on an instrument that never acquires any, or a bin without any.
-export function particleNoValueColumns(class_indexes: number[], black_blocks = false): string[] {
-    return [...PIXEL_COLUMNS, ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => `${block}_${sizeClassSuffix(class_index)}`))];
+export function particleNoValueColumns(class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): string[] {
+    return [...PIXEL_COLUMNS, ...sizeClassBlocks(black_blocks).flatMap((block) => class_indexes.map((class_index) => `${block}_${exportedClassSuffix(class_index, size_classes)}`))];
 }
 
 // One row per bin, cells in the order of `particleColumns`: numbers and dates, null for a cell
 // that does not apply, the `NA` token where no value exists.
-export function particleCells(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false): TableValue[] {
+export function particleCells(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): TableValue[] {
     const volume = bin.water_volume_l;
     const sampled = volume > 0;
     // The black images are the observation behind the black blocks, as the imaged volume is behind the others.
     const black_sampled = sample.black_images_recorded && bin.nb_black_images > 0;
     const pixelCount = (area_px: number, count: number): TableValue => sample.minimum_area_px > area_px || !sampled ? NA : count;
+    // Per exported class, the detailed classes the sample can see: a reduced class sums them, and
+    // is NA only when the sample sees none of its three.
+    const seen = new Map(class_indexes.map((class_index) => [class_index, detailedMembers(class_index, size_classes).filter((d) => sample.visible_classes[d])]));
     const classCell = (block: SizeClassBlock, class_index: number): TableValue => {
-        if (!sample.visible_classes[class_index]) return NA;
+        const members = seen.get(class_index) as number[];
+        if (members.length === 0) return NA;
+        const sum = (values: number[]) => members.reduce((total, d) => total + values[d], 0);
         // No QC is performed yet: Argo flag 0 (M10).
         if (block === "qcflag") return 0;
-        if (block === "black_count") return black_sampled ? bin.black_counts[class_index] : NA;
-        if (block === "black_intensity") return black_sampled && bin.black_grey_weights[class_index] > 0 ? bin.black_grey_sums[class_index] / bin.black_grey_weights[class_index] : NA;
+        if (block === "black_count") return black_sampled ? sum(bin.black_counts) : NA;
+        if (block === "black_intensity") {
+            const weight = sum(bin.black_grey_weights);
+            return black_sampled && weight > 0 ? sum(bin.black_grey_sums) / weight : NA;
+        }
         if (!sampled) return NA;
-        if (block === "concentration") return bin.counts[class_index] / volume;
-        if (block === "biovolume") return bin.biovolumes_mm3[class_index] / volume;
-        return bin.grey_weights[class_index] > 0 ? bin.grey_sums[class_index] / bin.grey_weights[class_index] : NA;
+        if (block === "concentration") return sum(bin.counts) / volume;
+        if (block === "biovolume") return sum(bin.biovolumes_mm3) / volume;
+        const weight = sum(bin.grey_weights);
+        return weight > 0 ? sum(bin.grey_sums) / weight : NA;
     };
     return [
         sample_id,
@@ -521,12 +547,12 @@ export function particleCells(sample_id: number, sample: BinnedSample, bin: Samp
 }
 
 // The TSV cells of a bin: numbers with twelve significant digits, `NA` as such, empty for null.
-export function particleRows(sample_id: number, sample: BinnedSample, class_indexes: number[], black_blocks = false): string[][] {
-    return sample.bins.map((bin) => particleRow(sample_id, sample, bin, class_indexes, black_blocks));
+export function particleRows(sample_id: number, sample: BinnedSample, class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): string[][] {
+    return sample.bins.map((bin) => particleRow(sample_id, sample, bin, class_indexes, black_blocks, size_classes));
 }
 
-export function particleRow(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false): string[] {
-    return particleCells(sample_id, sample, bin, class_indexes, black_blocks).map((cell) => serialize(cell, formatNumber));
+export function particleRow(sample_id: number, sample: BinnedSample, bin: SampleBin, class_indexes: number[], black_blocks = false, size_classes: BinnedExportSizeClasses = "detailed"): string[] {
+    return particleCells(sample_id, sample, bin, class_indexes, black_blocks, size_classes).map((cell) => serialize(cell, formatNumber));
 }
 
 // Twelve significant digits: enough for any measured quantity, and no `0.30000000000000004`.

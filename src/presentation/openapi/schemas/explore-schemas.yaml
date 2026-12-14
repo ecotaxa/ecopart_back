@@ -162,6 +162,42 @@ components:
       properties:
         all: { $ref: '#/components/schemas/ExploreSelection' }
         exportable: { $ref: '#/components/schemas/ExploreSelection' }
+    ExploreExportSubset:
+      type: object
+      description: The samples one export route accepts from the caller, and the figures describing them.
+      properties:
+        sample_ids: { type: array, items: { type: integer }, description: 'Ascending; the `sample_ids` of the export route.' }
+        nb_projects: { type: integer }
+        nb_depth: { type: integer, description: Depth profiles. }
+        nb_time: { type: integer, description: Time series. }
+        depth_extent_dbar: { type: integer, description: 'Summed over the depth profiles, from their shallowest to their deepest pressure: the number of depth bins is about this divided by the bin size.' }
+        instruments:
+          type: array
+          description: Samples per instrument model.
+          items: { type: object, properties: { label: { type: string }, count: { type: integer } } }
+        nb_ctd: { type: integer, description: Samples with an imported CTD. }
+        nb_ecotaxa: { type: integer, description: Samples imported in EcoTaxa. }
+        nb_with_vignettes: { type: integer, description: Samples with at least one vignette. }
+    ExploreExportSelection:
+      type: object
+      properties:
+        nb_samples: { type: integer, description: Every sample matching the criteria. }
+        binned: { $ref: '#/components/schemas/ExploreExportSubset' }
+        archive: { $ref: '#/components/schemas/ExploreExportSubset' }
+        left_out:
+          type: object
+          properties:
+            not_allowed:
+              type: object
+              description: Samples of projects the caller may not export.
+              properties:
+                nb_samples: { type: integer }
+                projects: { type: array, items: { $ref: '#/components/schemas/ExploreProjectRow' } }
+            not_validated:
+              type: object
+              description: Samples of exportable projects whose visual QC is not validated.
+              properties:
+                nb_samples: { type: integer }
     ExploreEcoTaxaSummary:
       type: object
       properties:

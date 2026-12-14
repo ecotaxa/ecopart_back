@@ -1,13 +1,12 @@
 // Consumer-facing README emitted at the root of every binned export ZIP. Like the raw-data
 // README, the column lists come from the constants the table writer uses.
 
-import { BLACK_SIZE_CLASS_BLOCKS, PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCK_TYPES, sizeClassBlocks } from "./binned-computation";
+import { BLACK_SIZE_CLASS_BLOCKS, exportedClassSuffix, PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCK_TYPES, sizeClassBlocks } from "./binned-computation";
 import { formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, tableConventions } from "./readme";
 import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 import { TableColumnType } from "./table";
-import { BinnedExportBinMode } from "../../entities/binned-export";
+import { BinnedExportBinMode, BinnedExportSizeClasses } from "../../entities/binned-export";
 import { ExportTableFormat } from "../../entities/export";
-import { sizeClassSuffix } from "../../constants/size-classes";
 
 export interface BinnedReadmeOptions {
     format: ExportTableFormat;
@@ -16,6 +15,7 @@ export interface BinnedReadmeOptions {
     time_step_h: number;
     class_indexes: number[];
     black_blocks?: boolean;             // the black_count_ and black_intensity_ blocks were asked for
+    size_classes?: BinnedExportSizeClasses; // scale of `class_indexes`, detailed when absent
 }
 
 const CONTEXT_COLUMN_DESCRIPTIONS: Record<string, [string, string]> = {
@@ -58,7 +58,8 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     }[options.bin_mode];
     const format = options.format;
     const particles_file = `particles.${format}`;
-    const first_class = options.class_indexes.length > 0 ? sizeClassSuffix(options.class_indexes[0]) : null;
+    const reduced = options.size_classes === "reduced";
+    const first_class = options.class_indexes.length > 0 ? exportedClassSuffix(options.class_indexes[0], reduced ? "reduced" : "detailed") : null;
     // How a cell without value reads in this format; the column descriptions below say `NA`.
     const no_value = format === "parquet" ? "null" : "`NA`";
 
@@ -68,6 +69,10 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push("");
     parts.push(`Requested binning: ${mode}; depth bins of ${options.depth_step_m} m, time bins of ${options.time_step_h} h.`);
     parts.push("");
+    if (reduced) {
+        parts.push("Requested size classes: the 15 reduced classes, each the sum of three consecutive detailed classes.");
+        parts.push("");
+    }
     parts.push(`Depth profiles and time series share \`${particles_file}\`: \`subsample_bin_type\` tells whether a row is a depth bin or a time bin.`);
     parts.push("");
     if (options.black_blocks) {
@@ -115,8 +120,16 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push(`- **Depth bins.** Uniform slices of ${options.depth_step_m} m from 0 m: [i × step, (i + 1) × step).`);
     parts.push(`- **Time bins.** Uniform slices of ${options.time_step_h} h aligned on midnight UTC (the step divides 24 h): every sample has the same bin bounds, and a 24 h bin is a calendar day in UTC.`);
     parts.push(`- **Which bins.** Every bin between the first and the last image used is written, even without any image (its \`subsample_water_volume\` is then \`0\` and its size-class cells ${no_value}). Bins outside that range are not written, as in legacy EcoPart.`);
-    parts.push("- **Size classes.** The 45 classes of legacy EcoPart (`PartDetClassLimit`), named by their bounds in µm, `p` standing for the decimal point: `50p8um_64um` is [50.8 µm, 64 µm), lower bound included, upper bound excluded; the last class is open (`26000um_inf`). The ESD of a particle, in µm, is 2 × √(area ^ exp × aa / π), `area` in pixels and `aa` the sample's `instrument_settings_aa`, in µm² per pixel.");
-    parts.push(`- **Which classes.** Only the classes visible on at least one exported sample get columns${first_class ? ` (the smallest one here is \`${first_class}\`)` : ""}. On each sample, a class is visible when a whole number of pixels, from the smallest particle the sample records (\`instrument_settings_particule_minimum_area_pixels\`) upwards, falls in it; any other class of that sample is ${no_value}.`);
+    const esd = "The ESD of a particle, in µm, is 2 × √(area ^ exp × aa / π), `area` in pixels and `aa` the sample's `instrument_settings_aa`, in µm² per pixel.";
+    const smallest = first_class ? ` (the smallest one here is \`${first_class}\`)` : "";
+    const visible_detailed = "a whole number of pixels, from the smallest particle the sample records (`instrument_settings_particule_minimum_area_pixels`) upwards, falls in it";
+    if (reduced) {
+        parts.push(`- **Size classes.** The 15 reduced classes of legacy EcoPart (\`PartRedClassLimit\`), each the sum of three consecutive classes of its 45 detailed ones (\`PartDetClassLimit\`). They are named by their bounds in µm: \`64um_128um\` is [64 µm, 128 µm), lower bound included, upper bound excluded; the last class is open (\`16400um_inf\`). ${esd}`);
+        parts.push(`- **Which classes.** Only the classes visible on at least one exported sample get columns${smallest}. On each sample, a detailed class is visible when ${visible_detailed}; a reduced class is visible when at least one of its three detailed classes is, and any other class of that sample is ${no_value}. ⚠️ A reduced class the sample sees only in part (typically its smallest one) holds the particles of the detailed classes it can see, not of the whole size range: export the detailed classes to tell.`);
+    } else {
+        parts.push(`- **Size classes.** The 45 classes of legacy EcoPart (\`PartDetClassLimit\`), named by their bounds in µm, \`p\` standing for the decimal point: \`50p8um_64um\` is [50.8 µm, 64 µm), lower bound included, upper bound excluded; the last class is open (\`26000um_inf\`). ${esd}`);
+        parts.push(`- **Which classes.** Only the classes visible on at least one exported sample get columns${smallest}. On each sample, a class is visible when ${visible_detailed}; any other class of that sample is ${no_value}.`);
+    }
     parts.push("");
     parts.push(`## \`${particles_file}\``);
     parts.push("");

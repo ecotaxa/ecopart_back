@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { check, validationResult } from 'express-validator';
-import { BINNED_DEPTH_STEP_M, BINNED_TIME_STEP_H, isBinnedTimeStep } from '../../domain/constants/binned-export';
+import { BINNED_DEPTH_STEP_M, BINNED_SIZE_CLASSES, BINNED_TIME_STEP_H, isBinnedTimeStep } from '../../domain/constants/binned-export';
 import { EXPORT_TABLE_FORMATS } from '../../domain/constants/export-format';
 
 const ALLOWED_EXPORT_TYPES = ["metadata", "lpm", "images", "instrument_config", "ctd", "ecotaxa"];
@@ -71,6 +71,9 @@ export class MiddlewareExportValidation implements IMiddlewareExportValidation {
             .optional()
             .isBoolean().withMessage('black_blocks must be a boolean.')
             .toBoolean(),
+        check("size_classes")
+            .optional()
+            .isIn(BINNED_SIZE_CLASSES).withMessage(`size_classes must be one of: ${BINNED_SIZE_CLASSES.join(", ")}.`),
         (req: Request, res: Response, next: NextFunction) => {
             const errors = validationResult(req);
             if (!errors.isEmpty()) {

@@ -20,3 +20,7 @@ export interface PivotImageRecord extends PerImageRecord {
 
 // `auto` bins each sample along its own type: depth profiles by depth, time series by time.
 export type BinnedExportBinMode = "auto" | "depth" | "time";
+
+// The size classes of the particle table: the 45 detailed classes EcoPart computes, or the 15
+// reduced ones, each the sum of three consecutive detailed classes (as the Explore graphs).
+export type BinnedExportSizeClasses = "detailed" | "reduced";
