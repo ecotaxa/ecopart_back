@@ -1,4 +1,4 @@
-import { OrganisationResponseModel } from "../../entities/organisation";
+import { OrganisationMergeIdsModel, OrganisationResponseModel } from "../../entities/organisation";
 import { UserUpdateModel } from "../../entities/user";
 import { OrganisationRepository } from "../../interfaces/repositories/organisation-repository";
 import { UserRepository } from "../../interfaces/repositories/user-repository";
@@ -8,7 +8,7 @@ import { ensureOrganisationAdmin } from "./ensure-organisation-admin";
 /**
  * Merges organisations into a target, as the EDMO normalisation does for the organisations of the
  * same institution: their users move to the target, they are deleted. The target keeps its name and
- * takes the EDMO id of the merged organisations when it has none.
+ * takes the EDMO id and the ROR id of the merged organisations when it has none.
  */
 export class MergeOrganisations implements MergeOrganisationsUseCase {
     userRepository: UserRepository
@@ -34,13 +34,18 @@ export class MergeOrganisations implements MergeOrganisationsUseCase {
             if (!organisation) throw new Error("Cannot find organisation to merge");
             merged.push(organisation);
         }
-        // Different EDMO ids are different institutions
-        const edmo_ids = [...new Set([target, ...merged].map(organisation => organisation.organisation_edmo_id).filter((id): id is number => id !== null))];
+        // Different EDMO or ROR ids are different institutions
+        const all = [target, ...merged];
+        const edmo_ids = [...new Set(all.map(organisation => organisation.organisation_edmo_id).filter((id): id is number => id !== null))];
         if (edmo_ids.length > 1) throw new Error("Cannot merge organisations with different EDMO ids");
+        const ror_ids = [...new Set(all.map(organisation => organisation.organisation_ror_id).filter((id): id is string => id !== null))];
+        if (ror_ids.length > 1) throw new Error("Cannot merge organisations with different ROR ids");
 
-        // A target without EDMO id takes the one of the merged organisations, in the merge transaction
-        const target_edmo_id = target.organisation_edmo_id === null && edmo_ids.length === 1 ? edmo_ids[0] : undefined;
-        await this.organisationRepository.mergeOrganisations(target_id, ids, target_edmo_id);
+        // A target without EDMO or ROR id takes the one of the merged organisations, in the merge transaction
+        const target_ids: OrganisationMergeIdsModel = {};
+        if (target.organisation_edmo_id === null && edmo_ids.length === 1) target_ids.organisation_edmo_id = edmo_ids[0];
+        if (target.organisation_ror_id === null && ror_ids.length === 1) target_ids.organisation_ror_id = ror_ids[0];
+        await this.organisationRepository.mergeOrganisations(target_id, ids, target_ids);
 
         const updated = await this.organisationRepository.getOrganisation({ organisation_id: target_id });
         if (!updated) throw new Error("Cannot find updated organisation");

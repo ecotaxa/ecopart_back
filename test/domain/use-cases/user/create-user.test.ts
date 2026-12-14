@@ -5,6 +5,7 @@ import { CreateUser } from '../../../../src/domain/use-cases/user/create-user'
 import { NodemailerAdapter } from '../../../../src/infra/mailer/nodemailer'
 import { MailerWrapper } from "../../../../src/infra/mailer/nodemailer-wrapper";
 import { MockUserRepository } from "../../../mocks/user-mock";
+import { MockIdentifyOrganisationUseCase } from "../../../mocks/organisation-mock";
 
 describe("Create User Use Case", () => {
     let mockUserRepository: UserRepository;
@@ -389,4 +390,46 @@ describe("Create User Use Case", () => {
         }
     });
 
+
+    test("The typed organisation is identified (EDMO then ROR) before the user is created", async () => {
+        const InputData: UserRequestCreationModel = {
+            last_name: "Smith", first_name: "John", email: "john@gmail.com", password: "test123!",
+            organisation: "Villefranche Oceanographic Laboratory", country: "France", user_planned_usage: "Research",
+        }
+        const created_user = { user_id: 1, ...InputData, organisation: "Laboratoire d’Océanographie de Villefranche", is_admin: false, valid_email: false, user_creation_utc_date_time: "2026-12-11 10:30:00" } as UserResponseModel
+        const identify = new MockIdentifyOrganisationUseCase()
+        const identifySpy = jest.spyOn(identify, "execute").mockResolvedValue("Laboratoire d’Océanographie de Villefranche")
+        jest.spyOn(mockUserRepository, "getUser").mockResolvedValueOnce(null).mockResolvedValueOnce(created_user)
+        const createSpy = jest.spyOn(mockUserRepository, "createUser").mockResolvedValue(1)
+        jest.spyOn(mockUserRepository, "generateValidationToken").mockImplementation(() => "token")
+        jest.spyOn(mockMailerAdapter, "send_confirmation_email").mockImplementation(() => Promise.resolve())
+
+        await new CreateUser(mockUserRepository, mockTransporter, mockMailerAdapter, identify).execute(InputData)
+
+        expect(identifySpy).toBeCalledWith("Villefranche Oceanographic Laboratory")
+        expect(createSpy).toBeCalledWith({ ...InputData, organisation: "Laboratoire d’Océanographie de Villefranche" })
+    })
+
+    test("A refused sign-up (valid or deleted user) does not identify, nor create, the organisation : ok", async () => {
+        const InputData: UserRequestCreationModel = {
+            last_name: "Smith", first_name: "John", email: "john@gmail.com", password: "test123!",
+            organisation: "Villefranche Oceanographic Laboratory", country: "France", user_planned_usage: "Research",
+        }
+        const existing = { user_id: 1, ...InputData, is_admin: false, valid_email: true, user_creation_utc_date_time: "2026-12-11 10:30:00" } as UserResponseModel
+        const identify = new MockIdentifyOrganisationUseCase()
+        const identifySpy = jest.spyOn(identify, "execute").mockResolvedValue("Laboratoire d’Océanographie de Villefranche")
+        jest.spyOn(mockUserRepository, "getUser")
+            .mockResolvedValueOnce(existing)
+            .mockResolvedValueOnce({ ...existing, valid_email: false, deleted: "2026-12-12T00:00:00.000Z" } as UserResponseModel)
+        jest.spyOn(mockUserRepository, "createUser")
+        jest.spyOn(mockUserRepository, "standardUpdateUser")
+        const useCase = new CreateUser(mockUserRepository, mockTransporter, mockMailerAdapter, identify)
+
+        await expect(useCase.execute(InputData)).rejects.toThrow("Valid user already exists")
+        await expect(useCase.execute(InputData)).rejects.toThrow("User is deleted")
+
+        expect(identifySpy).not.toBeCalled()
+        expect(mockUserRepository.createUser).not.toBeCalled()
+        expect(mockUserRepository.standardUpdateUser).not.toBeCalled()
+    })
 })

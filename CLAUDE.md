@@ -249,13 +249,17 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   account** (owned by the seeded EcoPart user). Tokens are encrypted at rest. `PATCH
   /api/projects` only touches the fields sent, but sending `managers` drops the contact flag unless
   `contact` is sent too.
-- **Organisations**: a referential (`organisation`, name unique without case, EDMO id), ported from
-  EcoTaxa's. Users keep the name in `user.organisation`; `SQLiteUserDataSource` resolves every name
-  written for an active user (`resolveOrganisationName`: same name without case and extra spaces, else
-  a new organisation). Admins rename, set the EDMO id and merge duplicates (`/organisations`); migration
-  `047_create_organisation` built the table and applied EcoTaxa's EDMO matches by name. The public list
-  (`GET /users/organisations`, sign-up form) only offers the organisations with an active user or an
-  EDMO id; the others stay in the admin tab until merged or deleted.
+- **Organisations**: a referential (`organisation`, name unique without case, EDMO id, ROR id, both
+  unique), ported from EcoTaxa's. Users point to it with `user.organisation_id` (048); the API still
+  speaks names, `SQLiteUserDataSource` resolves every name written for an active user
+  (`resolveOrganisationId`: same name without case and extra spaces, else a new organisation). Before
+  that, `CreateUser` and `UpdateUser` run `IdentifyOrganisation` on a name not in the referential yet,
+  as EcoTaxa's `create_organization`: exact name in EDMO, else in ROR; one match gives the official
+  name and id, none, several or the directory down keep the typed name (it never throws). Admins
+  rename, set the EDMO and ROR ids and merge duplicates (`/organisations`); migrations
+  `047_create_organisation` and `051_organisation_ror_id` applied EcoTaxa's EDMO and ROR matches by
+  name. The public list (`GET /users/organisations`, sign-up form) only offers the organisations with
+  an active user or an EDMO or ROR id; the others stay in the admin tab until merged or deleted.
 - **Tasks**, **notifications** (the owner is notified when a task ends), **broadcast message**
   (admin banner), **admin stats**: see the Task pattern below.
 
@@ -294,7 +298,8 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
 - **Logging**: `console.log(new Date().toISOString(), ...)`, no logger library. Task-level
   events go to the task log, not the console.
 - **External HTTP**: `node-fetch` v3 (ESM). EcoTaxa through `fetchWithAgent` only, nowhere else; EDMO
-  (organisation directory, public SPARQL endpoint, no credentials) through `infra/edmo/edmo.ts` only.
+  (organisation directory, public SPARQL endpoint, no credentials) through `infra/edmo/edmo.ts` only;
+  ROR (Research Organization Registry, public REST API v2, no credentials) through `infra/ror/ror.ts` only.
 - Comments explain a why or a non-obvious constraint, never restate the code. Prefer minimal,
   targeted changes.
 

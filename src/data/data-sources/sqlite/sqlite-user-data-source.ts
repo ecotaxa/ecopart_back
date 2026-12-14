@@ -319,10 +319,10 @@ export class SQLiteUserDataSource implements UserDataSource {
     }
 
     async getDistinctOrganisations(): Promise<string[]> {
-        // The organisations of the referential with an active user or an EDMO id. Without that filter, a
+        // The organisations of the referential with an active user or an EDMO or ROR id. Without that filter, a
         // name typed once (typo, abandoned sign-up) would stay offered to everyone until an admin deletes it.
         const sql = `SELECT o.organisation_name AS organisation FROM organisation o
-             WHERE o.organisation_edmo_id IS NOT NULL
+             WHERE o.organisation_edmo_id IS NOT NULL OR o.organisation_ror_id IS NOT NULL
                 OR EXISTS (SELECT 1 FROM user u WHERE u.organisation_id = o.organisation_id AND u.deleted IS NULL)
              ORDER BY o.organisation_name ASC;`;
         return await new Promise((resolve, reject) => {
