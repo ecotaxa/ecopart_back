@@ -41,3 +41,10 @@ export const CTD_COLUMN_ALIASES: Readonly<Record<string, string>> = {
 // Not part of legacy `CTDFixedCol`, so they stay listed in `ctd_description` as custom columns.
 export const CTD_LATITUDE_COLUMNS: ReadonlySet<string> = new Set(["lat", "latitude"]);
 export const CTD_LONGITUDE_COLUMNS: ReadonlySet<string> = new Set(["lon", "long", "longitude"]);
+
+// A column title (lower-cased) without the unit written after the name, in brackets or parentheses:
+// "latitude (degree north)" and "lat [deg]" are read as "latitude" and "lat".
+const withoutUnit = (column: string) => column.replace(/\s*(\([^()]*\)|\[[^[\]]*\])\s*$/, "").trim();
+
+export const isCtdLatitudeColumn = (column: string): boolean => CTD_LATITUDE_COLUMNS.has(withoutUnit(column));
+export const isCtdLongitudeColumn = (column: string): boolean => CTD_LONGITUDE_COLUMNS.has(withoutUnit(column));

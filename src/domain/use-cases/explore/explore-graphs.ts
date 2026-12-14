@@ -1,5 +1,5 @@
 import { BINNED_DEPTH_STEP_M, BINNED_TIME_STEP_H, isBinnedTimeStep } from "../../constants/binned-export";
-import { CTD_LATITUDE_COLUMNS, CTD_LONGITUDE_COLUMNS } from "../../constants/ctd-columns";
+import { isCtdLatitudeColumn, isCtdLongitudeColumn } from "../../constants/ctd-columns";
 import { DETAILED_CLASSES_PER_REDUCED, detailedClassesOf, PART_DET_CLASS_LIMITS_MM, PART_RED_CLASS_LIMITS_MM, REDUCED_CLASS_COUNT, SIZE_CLASS_COUNT, sizeClassLabel } from "../../constants/size-classes";
 import { CtdRows } from "../../entities/ctd";
 import { ExploreSampleRow, ExploreSizeClasses, GraphDataset, ProfileSeries } from "../../entities/explore";
@@ -251,7 +251,7 @@ export interface CtdBins {
 }
 
 const isVariable = (column: string) => column !== CTD_PRESSURE_COLUMN && column !== CTD_TIME_COLUMN && column !== QC_FLAG_COLUMN
-    && !CTD_LATITUDE_COLUMNS.has(column) && !CTD_LONGITUDE_COLUMNS.has(column);
+    && !isCtdLatitudeColumn(column) && !isCtdLongitudeColumn(column);
 
 // Mean of each variable per bin of pressure (depth axis, with the descent filter when asked: a row
 // shallower than the deepest one kept is dropped) or per bin of time.

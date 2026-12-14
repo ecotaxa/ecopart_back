@@ -24,7 +24,8 @@ import { ProjectStatsSampleRow } from "../entities/project-stats";
 import { addBruLine, BruBlocksByFrame, convertUvp5ToPivot, parseUvp5HeaderRow, Uvp5PivotFiles } from "../utils/uvp5-pivot-converter";
 import { Uvp5PivotReport, Uvp5PivotSampleMetadata } from "../entities/pivot";
 import { PivotImageRecord, PivotParticleBlock } from "../entities/binned-export";
-import { CTD_COLUMN_ALIASES, CTD_LATITUDE_COLUMNS, CTD_LONGITUDE_COLUMNS, CTD_STANDARD_COLUMNS } from "../constants/ctd-columns";
+import { CTD_COLUMN_ALIASES, CTD_STANDARD_COLUMNS } from "../constants/ctd-columns";
+import { readCtdCoordinates } from "../utils/ctd-coordinates";
 
 
 import * as fs from 'fs'; // For createWriteStream
@@ -1446,30 +1447,9 @@ export class SampleRepositoryImpl implements SampleRepository {
         return custom_columns.map((col, i) => `${String(i + 1).padStart(2, "0")}=${col}`).join("\n");
     }
 
-    // Start position of the cast: first data row whose LAT and LON are both valid decimal degrees
-    // (the particle-file header position is the same point, rounded). Null without such columns/rows.
+    // Start position of the cast read from a CTD file (see readCtdCoordinates).
     readCTDCoordinates(file_content: string): { latitude: number, longitude: number } | null {
-        const lines = file_content.split(/\r\n|\n|\r/).filter((line) => line.trim().length > 0);
-        const header_columns = (lines[0] ?? "").split("\t").map((col) => this.normalizeHeaderName(col));
-        const lat_index = header_columns.findIndex((col) => CTD_LATITUDE_COLUMNS.has(col));
-        const lon_index = header_columns.findIndex((col) => CTD_LONGITUDE_COLUMNS.has(col));
-        if (lat_index === -1 || lon_index === -1) {
-            return null;
-        }
-
-        const toDegrees = (raw: string | undefined, max: number): number | null => {
-            const value = raw?.trim() ? Number(raw) : NaN;
-            return Number.isFinite(value) && Math.abs(value) <= max ? value : null;
-        };
-        for (const line of lines.slice(1)) {
-            const fields = line.split("\t");
-            const latitude = toDegrees(fields[lat_index], 90);
-            const longitude = toDegrees(fields[lon_index], 180);
-            if (latitude !== null && longitude !== null) {
-                return { latitude, longitude };
-            }
-        }
-        return null;
+        return readCtdCoordinates(file_content);
     }
 
     async listImportableCTDSamples(root_folder_path: string, instrument_model: string, project_id: number): Promise<ImportableCTDSampleModel[]> {

@@ -43,6 +43,20 @@ describe("readCTDCoordinates", () => {
         expect(repo.readCTDCoordinates(content)).toEqual({ latitude: -45.5, longitude: 170.25 });
     });
 
+    test("accepts a unit after the column name, in parentheses or brackets (Argo float files)", () => {
+        const content = "pressure [db]\tLATITUDE (degree north)\tLONGITUDE (degree east)\n10\t66.9999505\t-1.8988165\n";
+        expect(repo.readCTDCoordinates(content)).toEqual({ latitude: 66.9999505, longitude: -1.8988165 });
+
+        const bracketed = "pressure [db]\tLat [deg]\tLon [deg]\n10\t-12.5\t45.25\n";
+        expect(repo.readCTDCoordinates(bracketed)).toEqual({ latitude: -12.5, longitude: 45.25 });
+    });
+
+    test("does not take a longer name for a position column", () => {
+        const content = "pressure [db]\tlatitude error (deg)\tlongitude error (deg)\n10\t0.1\t0.1\n";
+
+        expect(repo.readCTDCoordinates(content)).toBeNull();
+    });
+
     test("ignores out-of-range values", () => {
         const content = "lat\tlon\n95\t10\n45\t200\n45\t10\n";
 
