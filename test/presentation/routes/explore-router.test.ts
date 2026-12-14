@@ -5,7 +5,7 @@ import ExploreRouter from "../../../src/presentation/routers/explore-router";
 import { MiddlewareExploreValidation } from "../../../src/presentation/middleware/explore-validation";
 import { MiddlewareAuth } from "../../../src/presentation/interfaces/middleware/auth";
 import { CustomRequest, DecodedToken } from "../../../src/domain/entities/auth";
-import { ExploreEcoTaxaGraphs, ExploreEcoTaxaResponse, ExploreGraphs, ExploreImage, ExploreMapSample, ExploreProjectOption, ExploreSelectionResponse } from "../../../src/domain/entities/explore";
+import { ExploreEcoTaxaGraphs, ExploreEcoTaxaResponse, ExploreExportSelection, ExploreGraphs, ExploreImage, ExploreMapSample, ExploreProjectOption, ExploreSelectionResponse } from "../../../src/domain/entities/explore";
 import { ListExploreProjectsUseCase } from "../../../src/domain/interfaces/use-cases/explore/list-explore-projects";
 import { GetExploreMapUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-map";
 import { GetExploreSelectionUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-selection";
@@ -13,6 +13,7 @@ import { GetExploreEcoTaxaUseCase } from "../../../src/domain/interfaces/use-cas
 import { GetExploreImagesUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-images";
 import { GetExploreGraphsUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-graphs";
 import { GetExploreEcoTaxaGraphsUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-ecotaxa-graphs";
+import { GetExploreExportSelectionUseCase } from "../../../src/domain/interfaces/use-cases/explore/get-explore-export-selection";
 
 const LOGGED_TOKEN = { user_id: 7, is_admin: false } as DecodedToken;
 
@@ -63,6 +64,9 @@ class MockGetExploreGraphs implements GetExploreGraphsUseCase {
 class MockGetExploreEcoTaxaGraphs implements GetExploreEcoTaxaGraphsUseCase {
     execute(): Promise<ExploreEcoTaxaGraphs> { throw new Error("Method not implemented for execute"); }
 }
+class MockGetExploreExportSelection implements GetExploreExportSelectionUseCase {
+    execute(): Promise<ExploreExportSelection> { throw new Error("Method not implemented for execute"); }
+}
 
 const PROJECTS: ExploreProjectOption[] = [{ project_id: 1, project_title: "Ligurian profiles", nb_samples: 30 }];
 const MAP: ExploreMapSample[] = [{ sample_id: 1, sample_name: "moose_001", project_id: 1, project_title: "Ligurian profiles", latitude: 43.4, longitude: 7.87, instrument_model: "UVP6LP", privacy_status: "open", is_my_project: false }];
@@ -76,6 +80,8 @@ const ECOTAXA_GRAPHS: ExploreEcoTaxaGraphs = {
     series: { Copepoda: [{ sample_id: 1, sample_name: "moose_001", positions: [0, 25, 40], values: [12, 3.5, 3.5] }] },
     warnings: ["The objects of 2 samples are being read from EcoTaxa: the curves complete in a moment"], nb_samples_pending: 2,
 };
+const SUBSET = { sample_ids: [1, 4], nb_projects: 1, nb_depth: 2, nb_time: 0, depth_extent_dbar: 1020, instruments: [{ label: "UVP6LP", count: 2 }], nb_ctd: 1, nb_ecotaxa: 0, nb_with_vignettes: 2 };
+const EXPORT_SELECTION: ExploreExportSelection = { nb_samples: 5, binned: SUBSET, archive: { ...SUBSET, sample_ids: [4] }, left_out: { not_allowed: { nb_samples: 2, projects: [] }, not_validated: { nb_samples: 1 } } };
 const GRAPHS: ExploreGraphs = { size_classes: "reduced", abundance: EMPTY, biovolume: EMPTY, ctd: EMPTY, ecotaxa: EMPTY, warnings: ["1 sample of private projects is not drawn"], ctd_warnings: [] };
 
 const FILTERS_SENT = { months: ["6"], ctd_only: "true", classification_state: "fully_validated" };
@@ -93,12 +99,13 @@ describe("ExploreRouter", () => {
     let getExploreImages: GetExploreImagesUseCase;
     let getExploreGraphs: GetExploreGraphsUseCase;
     let getExploreEcoTaxaGraphs: GetExploreEcoTaxaGraphsUseCase;
+    let getExploreExportSelection: GetExploreExportSelectionUseCase;
 
     function serverWith(auth: MiddlewareAuth): express.Express {
         // A local app rather than src/server, so these routes cannot leak into the other router suites.
         const server = express();
         server.use(express.json());
-        server.use("/explore", ExploreRouter(auth, new MiddlewareExploreValidation(), listExploreProjects, getExploreMap, getExploreSelection, getExploreEcoTaxa, getExploreImages, getExploreGraphs, getExploreEcoTaxaGraphs));
+        server.use("/explore", ExploreRouter(auth, new MiddlewareExploreValidation(), listExploreProjects, getExploreMap, getExploreSelection, getExploreEcoTaxa, getExploreImages, getExploreGraphs, getExploreEcoTaxaGraphs, getExploreExportSelection));
         return server;
     }
 
@@ -114,6 +121,8 @@ describe("ExploreRouter", () => {
         getExploreImages = new MockGetExploreImages();
         getExploreGraphs = new MockGetExploreGraphs();
         getExploreEcoTaxaGraphs = new MockGetExploreEcoTaxaGraphs();
+        getExploreExportSelection = new MockGetExploreExportSelection();
+        jest.spyOn(getExploreExportSelection, "execute").mockResolvedValue(EXPORT_SELECTION);
         jest.spyOn(listExploreProjects, "execute").mockResolvedValue(PROJECTS);
         jest.spyOn(getExploreMap, "execute").mockResolvedValue(MAP);
         jest.spyOn(getExploreSelection, "execute").mockResolvedValue(SELECTION);
@@ -145,6 +154,28 @@ describe("ExploreRouter", () => {
 
         expect(response.status).toBe(200);
         expect((useCase().execute as jest.Mock).mock.calls[0][0]).toBeNull();
+    });
+
+    test("POST /explore/export-selection, anonymous : ko, 401 and the use case is not called (exports need a login)", async () => {
+        const response = await request(serverWith(new AnonymousMiddlewareAuth())).post("/explore/export-selection").send({ mode: "depth", filters: null });
+
+        expect(response.status).toBe(401);
+        expect(getExploreExportSelection.execute).toBeCalledTimes(0);
+    });
+
+    test("POST /explore/export-selection, logged in : ok, the subsets of the selection of that user", async () => {
+        const response = await request(logged).post("/explore/export-selection").send({ mode: "all", filters: FILTERS_SENT });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual(EXPORT_SELECTION);
+        expect(getExploreExportSelection.execute).toBeCalledWith(LOGGED_TOKEN, { mode: "all", filters: FILTERS_PARSED });
+    });
+
+    test("POST /explore/export-selection, unknown mode : ko, 422 before the use case", async () => {
+        const response = await request(logged).post("/explore/export-selection").send({ mode: "surface", filters: null });
+
+        expect(response.status).toBe(422);
+        expect(getExploreExportSelection.execute).toBeCalledTimes(0);
     });
 
     describe("logged-in callers: the token set by `auth_optional` is the user of the use case", () => {
@@ -261,6 +292,7 @@ describe("ExploreRouter", () => {
             { method: "post", path: "/explore/images", body: { mode: "depth", filters: null }, useCase: () => getExploreImages, fallback: "Cannot get the explore images" },
             { method: "post", path: "/explore/graphs", body: { mode: "depth", filters: null }, useCase: () => getExploreGraphs, fallback: "Cannot get the explore graphs" },
             { method: "post", path: "/explore/graphs/ecotaxa", body: { mode: "depth", filters: null }, useCase: () => getExploreEcoTaxaGraphs, fallback: "Cannot get the explore EcoTaxa graphs" },
+            { method: "post", path: "/explore/export-selection", body: { mode: "depth", filters: null }, useCase: () => getExploreExportSelection, fallback: "Cannot get the explore export selection" },
         ];
         const send = (route: Route) => route.method === "get" ? request(logged).get(route.path) : request(logged).post(route.path).send(route.body);
         const cases: Array<[string, number]> = [

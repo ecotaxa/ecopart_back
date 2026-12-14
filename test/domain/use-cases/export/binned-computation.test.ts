@@ -5,6 +5,7 @@ import {
     BinnedSampleSettings,
     computeBinnedSample,
     esdMm,
+    exportedClassSuffix,
     exportedSizeClasses,
     formatNumber,
     minimumAreaPx,
@@ -680,5 +681,78 @@ describe("particles table, black image blocks (on request)", () => {
     test("the window kept aside at endimg : the black objects of the images after it are not counted", () => {
         const windowed = computeBinnedSample({ ...UVP6, filter_last_image: "1" }, records, { axis: "depth", step: 5 });
         expect(cells(windowed)).toMatchObject({ nb_black_images: 1, black_count_50p8um_64um: 100, black_intensity_50p8um_64um: 30 });
+    });
+});
+
+describe("particles table, reduced size classes (on request)", () => {
+    // UVP6: 1 px falls in detailed class 17, 2 px in 18, 3 px in 19. Reduced class 5 (32-64 µm) is
+    // made of 15, 16, 17, of which the sample only sees 17; reduced class 6 (64-128 µm) of 18, 19, 20.
+    const records = sequence([
+        img(1, [[1, 10, 20], [2, 4, 30], [3, 2, 50]]),
+        img(2, [[1, 100, 30], [2, 6, 40], [3, 4, 20]], { light_on: false }),
+        img(12, [[1, 1, null]]),
+    ]);
+    const binned = computeBinnedSample(UVP6, records, { axis: "depth", step: 5 });
+    const classes = [4, 5, 6];
+    const columns = particleColumns(classes, true, "reduced");
+    const cells = (sample = binned, bin_index = 0) => Object.fromEntries(columns.map((c, i) => [c, particleCells(42, sample, sample.bins[bin_index], classes, true, "reduced")[i]]));
+
+    test("columns : ok, named from the reduced bounds, one per class and block", () => {
+        expect(exportedClassSuffix(6, "reduced")).toBe("64um_128um");
+        expect(exportedClassSuffix(18)).toBe("64um_80p6um");
+        expect(columns.slice(PARTICLE_CONTEXT_COLUMNS.length + PIXEL_COLUMNS.length, PARTICLE_CONTEXT_COLUMNS.length + PIXEL_COLUMNS.length + 3))
+            .toEqual(["concentration_16um_32um", "concentration_32um_64um", "concentration_64um_128um"]);
+        expect(columns.length).toBe(PARTICLE_CONTEXT_COLUMNS.length + PIXEL_COLUMNS.length + 6 * classes.length);
+        expect(particleNoValueColumns(classes, false, "reduced")).toContain("intensity_64um_128um");
+        expect(particleTableColumns(classes, true, "reduced").find((c) => c.name === "black_count_64um_128um")?.type).toBe("integer");
+    });
+
+    test("the exported classes : ok, the reduced classes holding a detailed class visible on a sample", () => {
+        const uvp6 = visibleSizeClasses(0.0023, 1.136, 1);       // from detailed 17
+        const uvp5hd = visibleSizeClasses(0.0026, 1.2284, 2);    // from detailed 19
+        expect(exportedSizeClasses([uvp6], "reduced")).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+        expect(exportedSizeClasses([uvp5hd], "reduced")).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14]);
+        expect(exportedSizeClasses([uvp5hd, uvp6], "reduced")[0]).toBe(5);
+        expect(exportedSizeClasses([], "reduced")).toEqual([]);
+    });
+
+    test("a reduced class : ok, the sum of its detailed classes, the grey averaged by count over them", () => {
+        const row = cells();
+        expect(row).toMatchObject({ concentration_64um_128um: 12, qcflag_64um_128um: 0, black_count_64um_128um: 10 });
+        expect(row.biovolume_64um_128um).toBeCloseTo((binned.bins[0].biovolumes_mm3[18] + binned.bins[0].biovolumes_mm3[19]) / 0.5, 12);
+        expect(row.intensity_64um_128um).toBeCloseTo((4 * 30 + 2 * 50) / 6, 12);
+        expect(row.black_intensity_64um_128um).toBeCloseTo((6 * 40 + 4 * 20) / 10, 12);
+    });
+
+    test("a reduced class seen in part : ok, it holds the detailed classes the sample can see", () => {
+        expect(cells()).toMatchObject({ concentration_32um_64um: 20, intensity_32um_64um: 20, black_count_32um_64um: 100, black_intensity_32um_64um: 30 });
+    });
+
+    test("a reduced class the sample sees none of : NA in every block", () => {
+        const row = cells();
+        for (const block of ["concentration", "biovolume", "intensity", "qcflag", "black_count", "black_intensity"]) {
+            expect(row[`${block}_16um_32um`]).toBe("NA");
+        }
+        const from_2px = computeBinnedSample({ ...UVP6, particle_minimum_area_px: 2 }, records, { axis: "depth", step: 5 });
+        expect(cells(from_2px)).toMatchObject({ concentration_32um_64um: "NA", concentration_64um_128um: 12 });
+    });
+
+    test("a bin without imaged volume or without grey : NA as in detailed classes", () => {
+        expect(cells(binned, 1)).toMatchObject({ concentration_64um_128um: "NA", intensity_64um_128um: "NA", qcflag_64um_128um: 0, black_count_64um_128um: "NA" });
+        expect(cells(binned, 2)).toMatchObject({ concentration_32um_64um: 2, intensity_32um_64um: "NA", concentration_64um_128um: 0, intensity_64um_128um: "NA" });
+    });
+
+    test("the reduced table : ok, the same particles as the detailed one, class by class", () => {
+        const detailed_classes = exportedSizeClasses([binned.visible_classes]);
+        const detailed_columns = particleColumns(detailed_classes);
+        const reduced_classes = exportedSizeClasses([binned.visible_classes], "reduced");
+        const reduced_columns = particleColumns(reduced_classes, false, "reduced");
+        for (const bin of binned.bins.filter((b) => b.water_volume_l > 0)) {
+            const detailed = particleCells(42, binned, bin, detailed_classes);
+            const reduced = particleCells(42, binned, bin, reduced_classes, false, "reduced");
+            const total = (cells_of: unknown[], names: string[]) => names.reduce((sum, name, i) => sum + (name.startsWith("concentration_") ? Number(cells_of[i]) : 0), 0);
+            expect(total(reduced, reduced_columns)).toBeCloseTo(total(detailed, detailed_columns), 9);
+        }
+        expect(particleRows(42, binned, reduced_classes, false, "reduced")[0]).toHaveLength(reduced_columns.length);
     });
 });

@@ -173,6 +173,7 @@ import { GetExploreEcoTaxa } from './domain/use-cases/explore/get-explore-ecotax
 import { GetExploreImages } from './domain/use-cases/explore/get-explore-images'
 import { GetExploreGraphs } from './domain/use-cases/explore/get-explore-graphs'
 import { GetExploreEcoTaxaGraphs } from './domain/use-cases/explore/get-explore-ecotaxa-graphs'
+import { GetExploreExportSelection } from './domain/use-cases/explore/get-explore-export-selection'
 
 sqlite3.verbose()
 
@@ -549,6 +550,7 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new GetExploreImages(explore_repositories, explore_ecotaxa),
         new GetExploreGraphs(explore_repositories, explore_ecotaxa, explore_particle_bins, new ExploreCtdBins(sample_repo)),
         new GetExploreEcoTaxaGraphs(explore_repositories, explore_ecotaxa, explore_particle_bins),
+        new GetExploreExportSelection(explore_repositories, explore_ecotaxa),
     ))
     server.use("/version", VersionRouter(config.APP_VERSION))
 

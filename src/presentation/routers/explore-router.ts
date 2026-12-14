@@ -11,6 +11,7 @@ import { GetExploreEcoTaxaUseCase } from '../../domain/interfaces/use-cases/expl
 import { GetExploreImagesUseCase } from '../../domain/interfaces/use-cases/explore/get-explore-images'
 import { GetExploreGraphsUseCase } from '../../domain/interfaces/use-cases/explore/get-explore-graphs'
 import { GetExploreEcoTaxaGraphsUseCase } from '../../domain/interfaces/use-cases/explore/get-explore-ecotaxa-graphs'
+import { GetExploreExportSelectionUseCase } from '../../domain/interfaces/use-cases/explore/get-explore-export-selection'
 
 // The user behind an optionally authenticated request: null when anonymous.
 const userOf = (req: Request) => (req as CustomRequest).token ?? null;
@@ -25,6 +26,7 @@ export default function ExploreRouter(
     getExploreImagesUseCase: GetExploreImagesUseCase,
     getExploreGraphsUseCase: GetExploreGraphsUseCase,
     getExploreEcoTaxaGraphsUseCase: GetExploreEcoTaxaGraphsUseCase,
+    getExploreExportSelectionUseCase: GetExploreExportSelectionUseCase,
 ) {
     const router = express.Router()
 
@@ -174,6 +176,62 @@ export default function ExploreRouter(
             res.status(200).send(await getExploreSelectionUseCase.execute(userOf(req), { mode: req.body.mode, filters: req.body.filters ?? null }))
         } catch (err) {
             sendError(res, err, "Cannot get the explore selection")
+        }
+    })
+
+    /**
+     * @openapi
+     * /explore/export-selection:
+     *   post:
+     *     summary: What the caller may export of the Explore selection
+     *     description: |
+     *       For the "Export selection" page. The selection is resolved as `/explore/selection` does, then
+     *       split by what each export route accepts from the caller:
+     *
+     *       - `binned`: the samples `POST /exports/binned` accepts, that is samples with a validated
+     *         visual QC whose project is public or open, or of which the caller is admin, manager or
+     *         member (the "Exportable selection" tab);
+     *       - `archive`: of those, the samples `POST /exports/archive` accepts: the archive gives back
+     *         the files the members imported, so only the projects of which the caller is admin, manager
+     *         or member, whatever their privacy;
+     *       - `left_out`: the matching samples that are in neither, with the reason: their project is not
+     *         exportable by the caller (with its contact and managers, to ask for access), or their
+     *         visual QC is not validated.
+     *
+     *       Each subset carries the sample ids to send to the export route and the figures the page
+     *       describes the export with. Unlike the other Explore routes, a login is required, as on `/exports`.
+     *     tags: [Explore]
+     *     security:
+     *       - cookieAccessToken: []
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema: { $ref: '#/components/schemas/ExploreRequest' }
+     *     responses:
+     *       200:
+     *         description: The exportable subsets and the samples left out.
+     *         content:
+     *           application/json:
+     *             schema: { $ref: '#/components/schemas/ExploreExportSelection' }
+     *       401:
+     *         description: Not logged in, or the access cookie is invalid or expired.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       403:
+     *         description: The logged user cannot be used.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       422:
+     *         description: Validation error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
+     *       500:
+     *         description: Internal server error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     */
+    router.post('/export-selection', middlewareAuth.auth, middlewareExploreValidation.rulesExploreRequest, async (req: Request, res: Response) => {
+        try {
+            res.status(200).send(await getExploreExportSelectionUseCase.execute((req as CustomRequest).token, { mode: req.body.mode, filters: req.body.filters ?? null }))
+        } catch (err) {
+            sendError(res, err, "Cannot get the explore export selection")
         }
     })
 

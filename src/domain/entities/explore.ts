@@ -188,6 +188,30 @@ export interface ExploreSelectionResponse {
     exportable: ExploreSelection;
 }
 
+/* The "Export selection" page, opened from the "Exportable selection" tab: the ids the export
+ * routes take, and what the page needs to describe and size an export before asking for it. */
+export interface ExploreExportSubset {
+    sample_ids: number[];                     // ascending
+    nb_projects: number;
+    nb_depth: number;                         // depth profiles
+    nb_time: number;                          // time series
+    depth_extent_dbar: number;                // summed over the depth profiles, from their shallowest to their deepest pressure: sizes the depth bins
+    instruments: LabelCount[];                // samples per instrument model
+    nb_ctd: number;                           // samples with an imported CTD
+    nb_ecotaxa: number;                       // samples imported in EcoTaxa
+    nb_with_vignettes: number;                // samples with at least one vignette
+}
+
+export interface ExploreExportSelection {
+    nb_samples: number;                       // every matching sample, as the "Selected data stats" tab
+    binned: ExploreExportSubset;              // what POST /exports/binned accepts: project exportable by the user, visual QC validated
+    archive: ExploreExportSubset;             // of those, what POST /exports/archive accepts: the user is admin, manager or member of the project
+    left_out: {
+        not_allowed: { nb_samples: number; projects: ExploreProjectRow[] };   // projects the user may not export, with whom to ask
+        not_validated: { nb_samples: number };                                // exportable projects, visual QC not validated
+    };
+}
+
 export interface ClassificationShares {
     fully_validated: number;                  // percent of the samples with EcoTaxa stats
     fully_predicted: number;

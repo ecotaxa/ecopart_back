@@ -18,10 +18,12 @@ export default function ExportRouter(
 
     /**
      * @openapi
-     * /exports/raw:
+     * /exports/archive:
      *   post:
-     *     summary: Export raw data for a list of samples (possibly across multiple projects)
+     *     summary: Archive recovery, the files of a list of samples as they were imported (possibly across multiple projects)
      *     description: |
+     *       Named `/exports/raw` until December 2026; the task type stays `EXPORT_RAW`.
+     *
      *       Creates an asynchronous task that bundles the requested raw artifacts for the given samples into a single ZIP.
      *       The samples may span several projects; the archive is organised per project.
      *
@@ -156,7 +158,7 @@ export default function ExportRouter(
      *       500:
      *         description: Internal server error.
      */
-    router.post('/raw', middlewareAuth.auth, middlewareExportValidation.rulesExportRawData, async (req: Request, res: Response) => {
+    router.post('/archive', middlewareAuth.auth, middlewareExportValidation.rulesExportRawData, async (req: Request, res: Response) => {
         try {
             const task = await exportRawDataUseCase.execute((req as CustomRequest).token, {
                 sample_ids: req.body.sample_ids,
@@ -196,7 +198,7 @@ export default function ExportRouter(
      *          an admin or a member or manager of the project may always export; any other registered user only
      *          when the project's privacy is `public` or `open` (privacy × role matrix of the specification).
      *       2. **Resolution** — all `sample_ids` must resolve; any unknown id aborts the export (`404`).
-     *       3. **Visual QC gate** — same rule as `/exports/raw`: every sample must be `VALIDATED`, unless
+     *       3. **Visual QC gate** — same rule as `/exports/archive`: every sample must be `VALIDATED`, unless
      *          `skip_not_validated=true` drops the others (listed in the task log).
      *       4. **Checks** — every sample must come from a UVP5 or UVP6 project and carry its calibration (`aa`, `exp`,
      *          image volume); all the faulty samples are named at once (`409`). A UVP5 sample without its UVP6-format
@@ -268,7 +270,7 @@ export default function ExportRouter(
      *                 type: boolean
      *                 default: false
      *                 description: >
-     *                   Opt-out of the all-or-nothing visual-QC gate, as for `/exports/raw`. 409 is still returned
+     *                   Opt-out of the all-or-nothing visual-QC gate, as for `/exports/archive`. 409 is still returned
      *                   when no validated sample remains.
      *               format:
      *                 type: string
@@ -288,6 +290,16 @@ export default function ExportRouter(
      *                   the ratio of the particles' grey to the noise's, per bin or over several bins weighted by the
      *                   count. The black images mostly hold objects of 1 or 2 pixels: beyond the smallest classes these
      *                   columns are `0` or `NA`.
+     *               size_classes:
+     *                 type: string
+     *                 enum: [detailed, reduced]
+     *                 default: detailed
+     *                 description: >
+     *                   Size classes of the particle table. `detailed`: the 45 classes EcoPart computes
+     *                   (`concentration_50p8um_64um`). `reduced`: 15 classes, each the sum of three consecutive
+     *                   detailed classes, as in the Explore graphs (`concentration_64um_128um`, the last one
+     *                   `16400um_inf`). A reduced class is `NA` on a sample that sees none of its three detailed
+     *                   classes; seen in part, it holds the particles of the detailed classes the sample can see.
      *     responses:
      *       200:
      *         description: Task created. Poll the task and download the file once done.
@@ -317,6 +329,7 @@ export default function ExportRouter(
                 skip_not_validated: req.body.skip_not_validated,
                 format: req.body.format,
                 black_blocks: req.body.black_blocks,
+                size_classes: req.body.size_classes,
             });
             res.status(200).send(task)
         } catch (err) {
@@ -326,7 +339,7 @@ export default function ExportRouter(
             else if (msg.startsWith("Logged user cannot export binned data")) res.status(403).send({ errors: [msg] })
             else if (msg === "Cannot find project" || msg === "No samples found" || msg.startsWith("Sample(s) not found")) res.status(404).send({ errors: [msg] })
             else if (msg.startsWith("Sample(s) not validated") || msg.startsWith("Sample(s) without calibration") || msg.startsWith("Sample(s) without pivot") || msg.startsWith("Instrument not supported by the binned export")) res.status(409).send({ errors: [msg] })
-            else if (msg.startsWith("sample_ids must") || msg.startsWith("bin_mode must") || msg.startsWith("bin_size_m must") || msg.startsWith("bin_size_h must") || msg.startsWith("format must")) res.status(422).send({ errors: [msg] })
+            else if (msg.startsWith("sample_ids must") || msg.startsWith("bin_mode must") || msg.startsWith("bin_size_m must") || msg.startsWith("bin_size_h must") || msg.startsWith("format must") || msg.startsWith("size_classes must")) res.status(422).send({ errors: [msg] })
             else if (msg === "Cannot find task" || msg === "Task not found") res.status(404).send({ errors: [msg] })
             // The seeded lookup row is missing: a server problem, nothing the caller can fix
             else if (msg === "Task type not found" || msg === "Task status not found") res.status(500).send({ errors: [msg] })

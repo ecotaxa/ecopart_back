@@ -52,7 +52,7 @@ describe("ExportRouter — anonymous callers", () => {
     }
 
     test.each([
-        ["/exports/raw", { sample_ids: [1, 2], export_types: ["metadata"] }],
+        ["/exports/archive", { sample_ids: [1, 2], export_types: ["metadata"] }],
         ["/exports/binned", { sample_ids: [1, 2] }],
     ])("POST %s is refused with a 401, before any use case", async (path, body) => {
         const server = express();
@@ -71,7 +71,7 @@ describe("ExportRouter — anonymous callers", () => {
     });
 });
 
-describe("ExportRouter — POST /exports/raw", () => {
+describe("ExportRouter — POST /exports/archive", () => {
     let server: express.Express;
     let exportRawDataUseCase: ExportRawDataUseCase;
 
@@ -95,7 +95,7 @@ describe("ExportRouter — POST /exports/raw", () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
 
             const response = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({ sample_ids: [7, 9], export_types: ["metadata", "ecotaxa"], ecotaxa_exclude_not_living: true });
 
             expect(response.status).toBe(200);
@@ -111,7 +111,7 @@ describe("ExportRouter — POST /exports/raw", () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
 
             const response = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({ sample_ids: [1], export_types: ["metadata"], format: "parquet" });
 
             expect(response.status).toBe(200);
@@ -138,7 +138,7 @@ describe("ExportRouter — POST /exports/raw", () => {
         test.each(cases)("'%s' → %i", async (message, status) => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => { throw new Error(message) });
 
-            const response = await request(server).post("/exports/raw").send(valid_body);
+            const response = await request(server).post("/exports/archive").send(valid_body);
 
             expect(response.status).toBe(status);
             expect(response.body).toStrictEqual({ errors: [message] });
@@ -147,7 +147,7 @@ describe("ExportRouter — POST /exports/raw", () => {
         test("an unexpected error is masked behind a generic 500", async () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => { throw new Error("SQLITE_BUSY: database is locked") });
 
-            const response = await request(server).post("/exports/raw").send(valid_body);
+            const response = await request(server).post("/exports/archive").send(valid_body);
 
             expect(response.status).toBe(500);
             expect(response.body).toStrictEqual({ errors: ["Cannot export raw data"] });
@@ -172,7 +172,7 @@ describe("ExportRouter — POST /exports/raw", () => {
         test.each(invalid_bodies)("%s", async (_label, body) => {
             jest.spyOn(exportRawDataUseCase, "execute");
 
-            const response = await request(server).post("/exports/raw").send(body);
+            const response = await request(server).post("/exports/archive").send(body);
 
             expect(response.status).toBe(422);
             expect(response.body.errors.length).toBeGreaterThan(0);
@@ -183,7 +183,7 @@ describe("ExportRouter — POST /exports/raw", () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
 
             const response = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({ sample_ids: [1], export_types: ["lpm", "ctd"] });
 
             expect(response.status).toBe(200);
@@ -194,14 +194,14 @@ describe("ExportRouter — POST /exports/raw", () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
 
             const ok = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({ sample_ids: [1], export_types: ["metadata"], skip_not_validated: true });
             expect(ok.status).toBe(200);
             expect(exportRawDataUseCase.execute).toBeCalledWith(expect.anything(),
                 expect.objectContaining({ skip_not_validated: true }));
 
             const bad = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({ sample_ids: [1], export_types: ["metadata"], skip_not_validated: "oui" });
             expect(bad.status).toBe(422);
             expect(exportRawDataUseCase.execute).toBeCalledTimes(1);
@@ -211,7 +211,7 @@ describe("ExportRouter — POST /exports/raw", () => {
             jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
 
             const response = await request(server)
-                .post("/exports/raw")
+                .post("/exports/archive")
                 .send({
                     sample_ids: [1],
                     export_types: ["metadata", "lpm", "images", "instrument_config", "ctd", "ecotaxa"],
@@ -246,13 +246,13 @@ describe("ExportRouter — POST /exports/binned", () => {
 
         const response = await request(server)
             .post("/exports/binned")
-            .send({ sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true });
+            .send({ sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true, size_classes: "reduced" });
 
         expect(response.status).toBe(200);
         expect(response.body).toStrictEqual(JSON.parse(JSON.stringify(TaskResponseModel_1)));
         expect(exportBinnedDataUseCase.execute).toBeCalledWith(
             expect.objectContaining({ user_id: 1 }),
-            { sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true },
+            { sample_ids: [7, 9], bin_mode: "depth", bin_size_m: 2.5, bin_size_h: 0.5, skip_not_validated: true, format: "parquet", black_blocks: true, size_classes: "reduced" },
         );
     });
 
@@ -263,6 +263,25 @@ describe("ExportRouter — POST /exports/binned", () => {
 
         expect(response.status).toBe(200);
         expect(exportBinnedDataUseCase.execute).toBeCalledWith(expect.anything(), expect.objectContaining({ skip_not_validated: false }));
+    });
+
+    test("size_classes other than detailed or reduced : 422, the use case not called", async () => {
+        jest.spyOn(exportBinnedDataUseCase, "execute");
+
+        const response = await request(server).post("/exports/binned").send({ sample_ids: [1], size_classes: "medium" });
+
+        expect(response.status).toBe(422);
+        expect(response.body.errors[0].msg ?? response.body.errors[0]).toContain("size_classes must be one of: detailed, reduced");
+        expect(exportBinnedDataUseCase.execute).toBeCalledTimes(0);
+    });
+
+    test("size_classes refused by the use case : 422 with its message", async () => {
+        jest.spyOn(exportBinnedDataUseCase, "execute").mockImplementation(() => Promise.reject(new Error("size_classes must be one of: detailed, reduced")));
+
+        const response = await request(server).post("/exports/binned").send({ sample_ids: [1] });
+
+        expect(response.status).toBe(422);
+        expect(response.body).toStrictEqual({ errors: ["size_classes must be one of: detailed, reduced"] });
     });
 
     test("black_blocks other than a boolean : 422, the use case not called", async () => {

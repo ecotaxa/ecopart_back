@@ -1,4 +1,4 @@
-import { BinnedExportBinMode } from "../../../entities/binned-export";
+import { BinnedExportBinMode, BinnedExportSizeClasses } from "../../../entities/binned-export";
 import { ExportTableFormat } from "../../../entities/export";
 import { PublicTaskResponseModel } from "../../../entities/task";
 import { UserUpdateModel } from "../../../entities/user";
@@ -14,6 +14,8 @@ export interface ExportBinnedDataRequestModel {
     format?: ExportTableFormat;
     // Adds the black_count_ and black_intensity_ blocks: the objects of the black images by size class.
     black_blocks?: boolean;
+    // Size classes of the particle table: "detailed" (default, 45 classes) or "reduced" (15 classes).
+    size_classes?: BinnedExportSizeClasses;
 }
 
 export interface ExportBinnedDataUseCase {

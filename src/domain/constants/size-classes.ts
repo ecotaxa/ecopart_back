@@ -25,16 +25,18 @@ export function sizeClassOfEsd(esd_mm: number): number {
 
 // Column suffix of a class: both bounds in µm followed by `um`, `p` as decimal separator and
 // `inf` for the open upper bound, e.g. `50p8um_64um`, `26000um_inf` (decided for the first
-// version of the binned export, M4).
-export function sizeClassSuffix(class_index: number): string {
+// version of the binned export, M4). `limits` are the detailed bounds, or the reduced ones
+// (`64um_128um`, `16400um_inf`).
+export function sizeClassSuffix(class_index: number, limits: readonly number[] = PART_DET_CLASS_LIMITS_MM): string {
     const toUm = (mm: number) => String(Number((mm * 1000).toFixed(3))).replace(".", "p") + "um";
-    const upper = class_index === SIZE_CLASS_COUNT - 1 ? "inf" : toUm(PART_DET_CLASS_LIMITS_MM[class_index + 1]);
-    return `${toUm(PART_DET_CLASS_LIMITS_MM[class_index])}_${upper}`;
+    const upper = class_index === limits.length - 2 ? "inf" : toUm(limits[class_index + 1]);
+    return `${toUm(limits[class_index])}_${upper}`;
 }
 
 // Reduced size classes of legacy EcoPart (`PartRedClassLimit`): 16 bounds giving 15 classes, each the
 // union of three consecutive detailed classes (every third detailed bound is a reduced bound). The
-// Explore graphs plot these, the binned export keeps the detailed ones.
+// Explore graphs plot these by default; the binned export writes the detailed ones unless the
+// reduced ones are asked for (`size_classes`).
 export const PART_RED_CLASS_LIMITS_MM: readonly number[] = [
     0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.02, 2.05, 4.1, 8.19, 16.4, 10e7,
 ];

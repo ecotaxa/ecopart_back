@@ -1,7 +1,9 @@
 import { ExploreEcoTaxaSummary, ExploreImage, ExploreSampleRow } from "../../../../src/domain/entities/explore";
 import { ExploreEcoTaxaService, EXPLORE_IMAGES_DEFAULT } from "../../../../src/domain/use-cases/explore/explore-ecotaxa";
 import { ExploreSelectionRepositories, toSampleQuery } from "../../../../src/domain/use-cases/explore/explore-selection";
+import { buildExploreExportSubset } from "../../../../src/domain/use-cases/explore/explore-export";
 import { GetExploreEcoTaxa } from "../../../../src/domain/use-cases/explore/get-explore-ecotaxa";
+import { GetExploreExportSelection } from "../../../../src/domain/use-cases/explore/get-explore-export-selection";
 import { GetExploreImages } from "../../../../src/domain/use-cases/explore/get-explore-images";
 import { GetExploreMap } from "../../../../src/domain/use-cases/explore/get-explore-map";
 import { GetExploreSelection } from "../../../../src/domain/use-cases/explore/get-explore-selection";
@@ -10,7 +12,7 @@ import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
 import { MockProjectRepository } from "../../../mocks/project-mock";
 import { MockSampleRepository } from "../../../mocks/sample-mock";
 import { MockEcotaxaAccountRepository, MockUserRepository } from "../../../mocks/user-mock";
-import { ALICE, BOB, CAROL, exploreFilters, exploreProject, exploreSample, privileges } from "./explore-fixtures";
+import { ALICE, BOB, CAROL, contextsOf, exploreContext, exploreFilters, exploreProject, exploreSample, privileges } from "./explore-fixtures";
 
 // Alice manages the private project, Bob is a member of the open one, Carol has no privilege.
 const OPEN = exploreProject(1, "open", { project_title: "Ligurian profiles", instrument_model: "UVP6LP" });
@@ -132,6 +134,78 @@ describe("Explore use cases", () => {
 
             expect(response.exportable.projects.map(row => row.project_id)).toEqual([2, 1]);
             expect(response.exportable.summary?.counts.samples).toBe(2);
+        });
+    });
+
+    describe("GetExploreExportSelection", () => {
+        test("a user without privilege : ok, binned export of the open project only, no archive, the rest left out with the reason", async () => {
+            const filters = exploreFilters({ months: [6] });
+
+            const response = await new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: CAROL.user_id }, { mode: "all", filters });
+
+            expect(userRepository.ensureUserCanBeUsed).toBeCalledWith(CAROL.user_id);
+            expect(sampleRepository.getExploreSamples).toBeCalledWith(toSampleQuery("all", filters, null));
+            expect(response.nb_samples).toBe(3);
+            expect(response.binned).toEqual({
+                sample_ids: [1], nb_projects: 1, nb_depth: 1, nb_time: 0, depth_extent_dbar: 511,
+                instruments: [{ label: "UVP6LP", count: 1 }], nb_ctd: 0, nb_ecotaxa: 0, nb_with_vignettes: 1,
+            });
+            // The archive gives back the files the members imported: never for a user without privilege.
+            expect(response.archive.sample_ids).toEqual([]);
+            expect(response.archive.nb_projects).toBe(0);
+            // Sample 3 is in the private project (whom to ask is given), sample 2 is not validated.
+            expect(response.left_out.not_allowed.nb_samples).toBe(1);
+            expect(response.left_out.not_allowed.projects.map(row => [row.project_id, row.nb_selected_samples, row.contact])).toEqual([[2, 1, { user_name: ALICE.user_name, email: ALICE.email }]]);
+            expect(response.left_out.not_validated).toEqual({ nb_samples: 1 });
+        });
+
+        test("a member : ok, the archive of the projects they belong to", async () => {
+            const response = await new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: BOB.user_id }, { mode: "depth", filters: null });
+
+            expect(response.binned.sample_ids).toEqual([1]);
+            expect(response.archive.sample_ids).toEqual([1]);
+            expect(response.left_out.not_allowed.projects.map(row => row.project_id)).toEqual([2]);
+        });
+
+        test("a manager of both projects : ok, everything validated is exportable in both products, nothing refused", async () => {
+            const response = await new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: ALICE.user_id }, { mode: "depth", filters: null });
+
+            expect(response.binned.sample_ids).toEqual([1, 3]);
+            expect(response.binned.instruments).toEqual([{ label: "UVP5HD", count: 1 }, { label: "UVP6LP", count: 1 }]);
+            expect(response.binned.depth_extent_dbar).toBe(1022);
+            expect(response.archive).toEqual(response.binned);
+            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 1 } });
+        });
+
+        test("a public project open to a user without privilege : ok for the binned export, not for the archive", async () => {
+            jest.spyOn(sampleRepository, "getExploreSamples").mockResolvedValue([exploreSample({ sample_id: 9, project_id: 5 })]);
+
+            const response = await new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: CAROL.user_id }, { mode: "depth", filters: null });
+
+            expect(response.binned.sample_ids).toEqual([9]);
+            expect(response.archive.sample_ids).toEqual([]);
+            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 0 } });
+        });
+
+        test("a user who cannot be used : ko, nothing is read", async () => {
+            jest.spyOn(userRepository, "ensureUserCanBeUsed").mockRejectedValue(new Error("User cannot be used"));
+
+            await expect(new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: CAROL.user_id }, { mode: "depth", filters: null })).rejects.toThrow("User cannot be used");
+            expect(sampleRepository.getExploreSamples).toBeCalledTimes(0);
+        });
+
+        test("the figures of a subset : ids sorted, depth extent of the profiles only, a profile without shallowest pressure taken from the surface", () => {
+            const subset = buildExploreExportSubset([
+                exploreSample({ sample_id: 8, project_id: 2, sample_type_label: "Time", max_pressure: 300, ctd_imported: true, nb_vignettes: 0 }),
+                exploreSample({ sample_id: 4, project_id: 1, max_pressure: 100.4, min_pressure: null, ecotaxa_sample_imported: true }),
+                exploreSample({ sample_id: 6, project_id: 1, max_pressure: null, min_pressure: null }),
+                exploreSample({ sample_id: 5, project_id: 1, max_pressure: 50, min_pressure: 10 }),
+            ], contextsOf(exploreContext(OPEN), exploreContext(PRIVATE)));
+
+            expect(subset).toEqual({
+                sample_ids: [4, 5, 6, 8], nb_projects: 2, nb_depth: 3, nb_time: 1, depth_extent_dbar: 140,
+                instruments: [{ label: "UVP5HD", count: 1 }, { label: "UVP6LP", count: 3 }], nb_ctd: 1, nb_ecotaxa: 1, nb_with_vignettes: 3,
+            });
         });
     });
 

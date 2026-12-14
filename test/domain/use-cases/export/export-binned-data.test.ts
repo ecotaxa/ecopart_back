@@ -271,6 +271,15 @@ describe("ExportBinnedData", () => {
             expect(mockTaskRepository.createTask).toBeCalledTimes(0);
         });
 
+        test("unknown size classes : ko, refused before any lookup", async () => {
+            given([sample()], [project()]);
+
+            await expect(exportOf({ size_classes: "medium" as any })).rejects.toThrow("size_classes must be one of: detailed, reduced");
+
+            expect(mockSampleRepository.getSamplesByIds).toBeCalledTimes(0);
+            expect(mockTaskRepository.createTask).toBeCalledTimes(0);
+        });
+
         test("creates an EXPORT task, not tied to a project, with the binning it will apply", async () => {
             given([sample()], [project()]);
 
@@ -281,7 +290,7 @@ describe("ExportBinnedData", () => {
                 task_type: TaskType.Export,
                 task_status: "PENDING",
                 task_owner_id: 1,
-                task_params: { sample_ids: [7], project_ids: [1], bin_mode: "auto", bin_size_m: 5, bin_size_h: 1, skip_not_validated: false, format: "tsv", black_blocks: false },
+                task_params: { sample_ids: [7], project_ids: [1], bin_mode: "auto", bin_size_m: 5, bin_size_h: 1, skip_not_validated: false, format: "tsv", black_blocks: false, size_classes: "detailed" },
             });
         });
     });
@@ -565,6 +574,36 @@ describe("ExportBinnedData", () => {
             expect(log_messages).toContain(`Particles: WARNING the black image blocks are NA for 1 UVP5 sample(s), an instrument that never acquires black images: ${sampleModel_1.sample_name}`);
             expect(entries["README.md"]).toContain("| `black_count_<lower>um_<upper>um` | integer |");
             expect(entries["README.md"]).toContain("| `black_intensity_<lower>um_<upper>um` | double |");
+        });
+
+        test("size_classes reduced : ok, 15 classes summed by three, said in the task, the log and the README", async () => {
+            const uvp6 = sample({ sample_id: 9, project_id: 2, sample_name: "uvp6_one", instrument_settings_aa: 0.0023, instrument_settings_exp: 1.136, instrument_settings_particule_minimum_area_pixels: undefined });
+            // 1 px falls in 50.8-64 µm, 2 px in 64-80.6 µm, 3 px in 80.6-102 µm: the last two are one reduced class.
+            jest.spyOn(mockSampleRepository, "readPivotImages").mockImplementation((() => rowsOf([
+                { ...pivotLine(2, 1, 50, 30, 0), spectrum_counts: { 1: 50, 2: 6, 3: 4 }, blocks: [{ area_px: 1, nb_particles: 50, grey_mean: 30 }, { area_px: 2, nb_particles: 6, grey_mean: 10 }, { area_px: 3, nb_particles: 4, grey_mean: 20 }] },
+            ])) as any);
+            given([uvp6], [project({ project_id: 2, instrument_model: "UVP6LP" })]);
+
+            await useCase.execute(current_user, { sample_ids: [9], size_classes: "reduced" });
+            expect((await task_finished).outcome).toBe("finished");
+
+            const entries = await zipEntries(zip_path());
+            const rows = parseTsv(entries["particles.tsv"]);
+            const concentrations = Object.keys(rows[0]).filter((c) => c.startsWith("concentration_"));
+            expect(concentrations).toHaveLength(10);
+            expect(concentrations[0]).toBe("concentration_32um_64um");
+            expect(concentrations[9]).toBe("concentration_16400um_inf");
+            const volume = Number(rows[0].subsample_water_volume);
+            expect(Math.round(Number(rows[0].concentration_32um_64um) * volume)).toBe(50);
+            expect(Math.round(Number(rows[0].concentration_64um_128um) * volume)).toBe(10);
+            expect(rows[0]).toMatchObject({ intensity_32um_64um: "30", intensity_64um_128um: "14", qcflag_64um_128um: "0", concentration_128um_256um: "0" });
+            expect(mockTaskRepository.createTask).toBeCalledWith(expect.objectContaining({ task_params: expect.objectContaining({ size_classes: "reduced" }) }));
+            expect(log_messages).toContain("Request: 1 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, format tsv, reduced size classes");
+            expect(log_messages).toContain("Particles: 10 reduced size class(es) exported, from 32um_64um to 16400um_inf");
+            expect(entries["README.md"]).toContain("Requested size classes: the 15 reduced classes");
+            expect(entries["README.md"]).toContain("`64um_128um` is [64 µm, 128 µm)");
+            expect(entries["README.md"]).toContain("the smallest one here is `32um_64um`");
+            expect(entries["README.md"]).not.toContain("The 45 classes of legacy EcoPart");
         });
 
         test("without black_blocks : no black column, no black block in the README", async () => {
