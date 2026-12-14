@@ -1,6 +1,6 @@
 import { SQLiteDatabaseWrapper } from "../../interfaces/data-sources/database-wrapper";
 import { OrganisationDataSource } from "../../interfaces/data-sources/organisation-data-source";
-import { OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdateModel } from "../../../domain/entities/organisation";
+import { OrganisationCreationModel, OrganisationMergeIdsModel, OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdateModel } from "../../../domain/entities/organisation";
 import { FilterSearchOptions, PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { normaliseOrganisationName } from "../../../domain/utils/organisation-name";
 import { sqlIdentifier } from "./sql-identifier";
@@ -58,6 +58,7 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
             organisation_id: row.organisation_id,
             organisation_name: row.organisation_name,
             organisation_edmo_id: row.organisation_edmo_id ?? null,
+            organisation_ror_id: row.organisation_ror_id ?? null,
             organisation_creation_utc_date_time: row.organisation_creation_utc_date_time,
             user_count: row.user_count ?? 0,
         }
@@ -106,6 +107,17 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
         return row ? this.toModel(row) : null;
     }
 
+    async createOne(organisation: OrganisationCreationModel): Promise<number> {
+        return new Promise((resolve, reject) => {
+            this.db.run(`INSERT INTO organisation (organisation_name, organisation_edmo_id, organisation_ror_id, organisation_creation_utc_date_time) VALUES (?, ?, ?, ?);`,
+                [organisation.organisation_name, organisation.organisation_edmo_id ?? null, organisation.organisation_ror_id ?? null, new Date().toISOString()],
+                function (err) {
+                    if (err) reject(err);
+                    else resolve(this.lastID);
+                });
+        });
+    }
+
     private inTransaction<T>(work: () => Promise<T>): Promise<T> {
         return queueTransaction(this.db, async () => {
             await run(this.db, "BEGIN TRANSACTION");
@@ -131,19 +143,26 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
                 changes += await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`,
                     [organisation.organisation_edmo_id, organisation.organisation_id]);
             }
+            if (organisation.organisation_ror_id !== undefined) {
+                changes += await run(this.db, `UPDATE organisation SET organisation_ror_id = ? WHERE organisation_id = ?;`,
+                    [organisation.organisation_ror_id, organisation.organisation_id]);
+            }
             return changes;
         });
     }
 
-    async merge(target_id: number, merged_ids: number[], target_edmo_id?: number): Promise<void> {
+    async merge(target_id: number, merged_ids: number[], target_ids: OrganisationMergeIdsModel = {}): Promise<void> {
         await this.inTransaction(async () => {
             const placeholders = merged_ids.map(() => "?").join(",");
             await run(this.db, `UPDATE user SET organisation_id = ? WHERE organisation_id IN (${placeholders});`,
                 [target_id, ...merged_ids]);
             await run(this.db, `DELETE FROM organisation WHERE organisation_id IN (${placeholders});`, merged_ids);
-            // After the delete: the EDMO id is unique and may still be held by a merged organisation before
-            if (target_edmo_id !== undefined) {
-                await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`, [target_edmo_id, target_id]);
+            // After the delete: the EDMO and ROR ids are unique and may still be held by a merged organisation before
+            if (target_ids.organisation_edmo_id !== undefined) {
+                await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`, [target_ids.organisation_edmo_id, target_id]);
+            }
+            if (target_ids.organisation_ror_id !== undefined) {
+                await run(this.db, `UPDATE organisation SET organisation_ror_id = ? WHERE organisation_id = ?;`, [target_ids.organisation_ror_id, target_id]);
             }
         });
     }

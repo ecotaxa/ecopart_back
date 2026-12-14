@@ -2094,6 +2094,12 @@
             "description": "EDMO id (https://edmo.seadatanet.org/report/<id>), unique.",
             "example": 1279
           },
+          "organisation_ror_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "ROR id (https://ror.org/<id>), unique. Set when the organisation is not in EDMO.",
+            "example": "05r5y6641"
+          },
           "organisation_creation_utc_date_time": {
             "type": "string",
             "format": "date-time"
@@ -2122,7 +2128,7 @@
       },
       "OrganisationUpdate": {
         "type": "object",
-        "description": "At least one of the two fields.",
+        "description": "At least one of the fields.",
         "properties": {
           "organisation_name": {
             "type": "string",
@@ -2134,6 +2140,12 @@
             "nullable": true,
             "description": "EDMO id, null removes it.",
             "example": 4962
+          },
+          "organisation_ror_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "ROR id, or its https://ror.org/ URL; null removes it.",
+            "example": "05r5y6641"
           }
         }
       },
@@ -2166,6 +2178,19 @@
           "name": {
             "type": "string",
             "example": "Sorbonne Université"
+          }
+        }
+      },
+      "RorOrganisation": {
+        "type": "object",
+        "properties": {
+          "ror_id": {
+            "type": "string",
+            "example": "05r5y6641"
+          },
+          "name": {
+            "type": "string",
+            "example": "Laboratoire d’Océanographie de Villefranche"
           }
         }
       },
@@ -6707,7 +6732,7 @@
     "/organisations/searches": {
       "post": {
         "summary": "Search organisations",
-        "description": "Paginated, filtered and sorted list of the organisations, with their number of active users.\nFilter and sort fields: `organisation_id`, `organisation_name`, `organisation_edmo_id`,\n`organisation_creation_utc_date_time`, `user_count`. Admins only.\n",
+        "description": "Paginated, filtered and sorted list of the organisations, with their number of active users.\nFilter and sort fields: `organisation_id`, `organisation_name`, `organisation_edmo_id`,\n`organisation_ror_id`, `organisation_creation_utc_date_time`, `user_count`. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -6893,10 +6918,102 @@
         }
       }
     },
+    "/organisations/ror": {
+      "get": {
+        "summary": "Search organisations in ROR",
+        "description": "Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search\non names, acronyms and aliases; its first 20 matches, sorted by name), or the one with the ROR id\n(or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.\n",
+        "tags": [
+          "Organisations"
+        ],
+        "security": [
+          {
+            "cookieAccessToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            },
+            "description": "At least 3 characters, or a ROR id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching ROR organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RorOrganisation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an admin, or account cannot be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or too short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ROR cannot be reached (down, too slow or answering an error).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organisations/{organisation_id}": {
       "patch": {
         "summary": "Update an organisation",
-        "description": "Renames the organisation (its users follow) and/or sets its EDMO id (null removes it).\nNames (without case) and EDMO ids are unique: merge the duplicates instead. Admins only.\n",
+        "description": "Renames the organisation (its users follow) and/or sets its EDMO id and/or its ROR id (null\nremoves them). Names (without case), EDMO ids and ROR ids are unique: merge the duplicates\ninstead. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -6967,7 +7084,7 @@
             }
           },
           "409": {
-            "description": "Name or EDMO id already used by another organisation.",
+            "description": "Name, EDMO id or ROR id already used by another organisation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7086,7 +7203,7 @@
     "/organisations/{organisation_id}/merge": {
       "post": {
         "summary": "Merge organisations into this one",
-        "description": "The users of the organisations in `organisation_ids` move to the organisation of the path,\nwhich keeps its name and takes their EDMO id when it has none; they are deleted.\nOrganisations with different EDMO ids cannot be merged. Admins only.\n",
+        "description": "The users of the organisations in `organisation_ids` move to the organisation of the path,\nwhich keeps its name and takes their EDMO and ROR ids when it has none; they are deleted.\nOrganisations with different EDMO ids, or different ROR ids, cannot be merged. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -7157,7 +7274,7 @@
             }
           },
           "409": {
-            "description": "Organisations with different EDMO ids.",
+            "description": "Organisations with different EDMO ids or different ROR ids.",
             "content": {
               "application/json": {
                 "schema": {

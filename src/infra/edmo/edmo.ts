@@ -1,7 +1,7 @@
 import fetch from "node-fetch";
 
 import { EdmoOrganisationModel } from "../../domain/entities/organisation";
-import { EDMO_REPORT_URL } from "../../domain/utils/organisation-name";
+import { EDMO_REPORT_URL, normaliseOrganisationName, organisationNameKey } from "../../domain/utils/organisation-name";
 import { EdmoWrapper } from "./edmo-wrapper";
 
 // Port of EcoTaxa's providers/EDMO.py: EDMO is queried through its SPARQL endpoint. The EDMO id is
@@ -54,6 +54,17 @@ export class EdmoAdapter implements EdmoWrapper {
             + ` FILTER(contains(lcase(str(?name)), lcase(${sparqlLiteral(part)}))) } LIMIT ${MAX_SEARCH_RESULTS}`;
         return organisationsFromBindings(await this.query(sparql))
             .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    }
+
+    async findByName(name: string): Promise<EdmoOrganisationModel[]> {
+        const wanted = normaliseOrganisationName(name);
+        if (wanted === "") return [];
+        const sparql = PREFIXES + "SELECT ?code ?name WHERE {"
+            + " ?org a org:Organization ; org:name ?name ; dct:identifier ?code ." + NOT_DEPRECATED
+            + ` FILTER(lcase(str(?name)) = lcase(${sparqlLiteral(wanted)})) } LIMIT ${MAX_SEARCH_RESULTS}`;
+        // EDMO names may have extra spaces
+        return organisationsFromBindings(await this.query(sparql))
+            .filter(organisation => organisationNameKey(organisation.name) === organisationNameKey(wanted));
     }
 
     async getById(edmo_id: number): Promise<EdmoOrganisationModel | null> {

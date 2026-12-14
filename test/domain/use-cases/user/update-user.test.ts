@@ -2,6 +2,7 @@ import { UserResponseModel, UserUpdateModel } from "../../../../src/domain/entit
 import { UserRepository } from "../../../../src/domain/interfaces/repositories/user-repository";
 import { UpdateUser } from '../../../../src/domain/use-cases/user/update-user'
 import { MockUserRepository } from "../../../mocks/user-mock";
+import { MockIdentifyOrganisationUseCase } from "../../../mocks/organisation-mock";
 
 /* TESTED HERE */
 // User is not admin : edit regular properties on himself : ok
@@ -592,4 +593,29 @@ describe("Update User Use Case", () => {
         expect(mockUserRepository.getUser).toBeCalledTimes(1);
         expect(mockUserRepository.toPublicUser).not.toBeCalled();
     });
+
+    test("A new organisation is identified (EDMO then ROR), only for an allowed update", async () => {
+        const user = { user_id: 1, last_name: "Smith", first_name: "John", email: "john@gmail.com", is_admin: false, valid_email: true, organisation: "LOV", country: "France", user_planned_usage: "Research", user_creation_utc_date_time: "2026-12-11 10:30:00" } as UserResponseModel
+        const identify = new MockIdentifyOrganisationUseCase()
+        const identifySpy = jest.spyOn(identify, "execute").mockResolvedValue("Sorbonne University")
+        jest.spyOn(mockUserRepository, "ensureUserCanBeUsed").mockResolvedValue()
+        jest.spyOn(mockUserRepository, "getUser").mockResolvedValue(user)
+        jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(false)
+        const updateSpy = jest.spyOn(mockUserRepository, "standardUpdateUser").mockResolvedValue(1)
+        jest.spyOn(mockUserRepository, "toPublicUser").mockImplementation(u => u)
+        const useCase = new UpdateUser(mockUserRepository, identify)
+
+        await useCase.execute({ user_id: 1 }, { user_id: 1, organisation: "sorbonne university" })
+        expect(identifySpy).toBeCalledWith("sorbonne university")
+        expect(updateSpy).toBeCalledWith({ user_id: 1, organisation: "Sorbonne University" })
+
+        // Another user's: refused before any lookup
+        identifySpy.mockClear()
+        await expect(useCase.execute({ user_id: 1 }, { user_id: 2, organisation: "Other" })).rejects.toThrow("Logged user cannot update this property or user")
+        expect(identifySpy).toBeCalledTimes(0)
+
+        // No organisation in the update: no lookup
+        await useCase.execute({ user_id: 1 }, { user_id: 1, first_name: "Jo" })
+        expect(identifySpy).toBeCalledTimes(0)
+    })
 })

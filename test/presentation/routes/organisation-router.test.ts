@@ -7,7 +7,7 @@ import { MiddlewareOrganisationValidation } from "../../../src/presentation/midd
 import { MiddlewareAuth } from "../../../src/presentation/interfaces/middleware/auth";
 import { CustomRequest, DecodedToken } from "../../../src/domain/entities/auth";
 import {
-    MockDeleteOrganisationUseCase, MockMergeOrganisationsUseCase, MockSearchEdmoOrganisationsUseCase,
+    MockDeleteOrganisationUseCase, MockMergeOrganisationsUseCase, MockSearchEdmoOrganisationsUseCase, MockSearchRorOrganisationsUseCase,
     MockSearchOrganisationsUseCase, MockUpdateOrganisationUseCase, organisation_lov,
 } from "../../mocks/organisation-mock";
 
@@ -33,12 +33,13 @@ describe("OrganisationRouter", () => {
     const mergeUseCase = new MockMergeOrganisationsUseCase();
     const deleteUseCase = new MockDeleteOrganisationUseCase();
     const edmoUseCase = new MockSearchEdmoOrganisationsUseCase();
+    const rorUseCase = new MockSearchRorOrganisationsUseCase();
 
     beforeAll(() => {
         server = express();
         server.use(express.json());
         server.use("/organisations", OrganisationRouter(new MockMiddlewareAuth(), new MiddlewareOrganisationValidation(),
-            searchUseCase, updateUseCase, mergeUseCase, deleteUseCase, edmoUseCase));
+            searchUseCase, updateUseCase, mergeUseCase, deleteUseCase, edmoUseCase, rorUseCase));
     });
 
     beforeEach(() => {
@@ -75,6 +76,25 @@ describe("OrganisationRouter", () => {
 
             expect(response.status).toBe(200);
             expect(spy).toBeCalledWith(token, { organisation_id: 1, organisation_name: "LOV", organisation_edmo_id: null });
+        });
+
+        test("forwards the ROR id, null included : ok", async () => {
+            const spy = jest.spyOn(updateUseCase, "execute").mockResolvedValue(organisation_lov);
+
+            expect((await request(server).patch("/organisations/1").send({ organisation_ror_id: "https://ror.org/05r5y6641" })).status).toBe(200);
+            expect(spy).toHaveBeenLastCalledWith(token, { organisation_id: 1, organisation_ror_id: "https://ror.org/05r5y6641" });
+            expect((await request(server).patch("/organisations/1").send({ organisation_ror_id: null })).status).toBe(200);
+            expect(spy).toHaveBeenLastCalledWith(token, { organisation_id: 1, organisation_ror_id: null });
+        });
+
+        test("a bad ROR id gets 422, a ROR id taken 409 : ko", async () => {
+            const spy = jest.spyOn(updateUseCase, "execute");
+            expect((await request(server).patch("/organisations/1").send({ organisation_ror_id: "4962" })).status).toBe(422);
+            expect((await request(server).patch("/organisations/1").send({ organisation_ror_id: 5 })).status).toBe(422);
+            expect(spy).toBeCalledTimes(0);
+
+            spy.mockRejectedValueOnce(new Error("ROR id already used by another organisation"));
+            expect((await request(server).patch("/organisations/1").send({ organisation_ror_id: "05r5y6641" })).status).toBe(409);
         });
 
         test("an empty body, a bad EDMO id or a bad id get 422, without calling the use case : ko", async () => {
@@ -156,6 +176,37 @@ describe("OrganisationRouter", () => {
             expect((await request(server).get("/organisations/edmo")).status).toBe(422);
             expect((await request(server).get("/organisations/edmo").query({ name: "so" })).status).toBe(422);
             expect(spy).toBeCalledTimes(0);
+        });
+    });
+
+    describe("GET /organisations/ror", () => {
+        test("searches ROR with the name : ok", async () => {
+            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" };
+            const spy = jest.spyOn(rorUseCase, "execute").mockResolvedValue([villefranche]);
+
+            const response = await request(server).get("/organisations/ror").query({ name: " villefranche " });
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual([villefranche]);
+            expect(spy).toBeCalledWith(token, "villefranche");
+        });
+
+        test("ROR down gets 502, a missing or too short name 422 : ko", async () => {
+            const spy = jest.spyOn(rorUseCase, "execute").mockRejectedValue(new Error("ROR cannot be reached"));
+            const response = await request(server).get("/organisations/ror").query({ name: "villefranche" });
+            expect(response.status).toBe(502);
+            expect(response.body).toEqual({ errors: ["ROR cannot be reached"] });
+
+            spy.mockClear();
+            expect((await request(server).get("/organisations/ror")).status).toBe(422);
+            expect((await request(server).get("/organisations/ror").query({ name: "vi" })).status).toBe(422);
+            expect(spy).toBeCalledTimes(0);
+        });
+    });
+
+    describe("Merge with ROR ids", () => {
+        test("different ROR ids get 409 : ko", async () => {
+            jest.spyOn(mergeUseCase, "execute").mockRejectedValueOnce(new Error("Cannot merge organisations with different ROR ids"));
+            expect((await request(server).post("/organisations/1/merge").send({ organisation_ids: [2] })).status).toBe(409);
         });
     });
 });

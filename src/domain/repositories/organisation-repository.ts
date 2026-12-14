@@ -1,10 +1,10 @@
 import { OrganisationDataSource } from "../../data/interfaces/data-sources/organisation-data-source";
-import { OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdateModel } from "../entities/organisation";
+import { OrganisationCreationModel, OrganisationMergeIdsModel, OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdateModel } from "../entities/organisation";
 import { PreparedSearchOptions, SearchResult } from "../entities/search";
 import { OrganisationRepository } from "../interfaces/repositories/organisation-repository";
 
 // What the organisation search can filter and sort on
-const SEARCH_FIELDS = ["organisation_id", "organisation_name", "organisation_edmo_id", "organisation_creation_utc_date_time", "user_count"];
+const SEARCH_FIELDS = ["organisation_id", "organisation_name", "organisation_edmo_id", "organisation_ror_id", "organisation_creation_utc_date_time", "user_count"];
 const ORDER_BY = ["asc", "desc"];
 const FILTER_OPERATORS = ["=", ">", "<", ">=", "<=", "<>", "IN", "LIKE"];
 
@@ -33,13 +33,17 @@ export class OrganisationRepositoryImpl implements OrganisationRepository {
         return await this.organisationDataSource.getOne(organisation);
     }
 
+    async createOrganisation(organisation: OrganisationCreationModel): Promise<number> {
+        return await this.organisationDataSource.createOne(organisation);
+    }
+
     async updateOrganisation(organisation: OrganisationUpdateModel): Promise<number> {
         return await this.organisationDataSource.updateOne(organisation);
     }
 
-    async mergeOrganisations(target_id: number, merged_ids: number[], target_edmo_id?: number): Promise<void> {
+    async mergeOrganisations(target_id: number, merged_ids: number[], target_ids: OrganisationMergeIdsModel = {}): Promise<void> {
         if (merged_ids.length === 0) return;
-        await this.organisationDataSource.merge(target_id, merged_ids, target_edmo_id);
+        await this.organisationDataSource.merge(target_id, merged_ids, target_ids);
     }
 
     async deleteOrganisation(organisation_id: number): Promise<number> {

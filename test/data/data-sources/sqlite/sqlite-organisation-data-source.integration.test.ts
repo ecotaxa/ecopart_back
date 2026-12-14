@@ -143,13 +143,33 @@ describe("SQLiteOrganisationDataSource", () => {
         await organisations.updateOne({ organisation_id: imev!.organisation_id, organisation_edmo_id: 1279 })
 
         // The EDMO id given is IMEV's: the UNIQUE failure rolls the whole merge back
-        await expect(organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], 1279)).rejects.toThrow(/UNIQUE/)
+        await expect(organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], { organisation_edmo_id: 1279 })).rejects.toThrow(/UNIQUE/)
         expect(await userOrganisations()).toEqual(["Akvaplan-niva", "Akvaplan Niva AS", "IMEV"])
         expect(await names()).toEqual(["Akvaplan Niva AS", "Akvaplan-niva", "IMEV"])
 
-        await organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], 2010)
+        await organisations.merge(akvaplan!.organisation_id, [akvaplan_as!.organisation_id], { organisation_edmo_id: 2010, organisation_ror_id: "03nrps502" })
         expect(await userOrganisations()).toEqual(["Akvaplan-niva", "Akvaplan-niva", "IMEV"])
-        expect((await organisations.getOne({ organisation_id: akvaplan!.organisation_id }))!.organisation_edmo_id).toBe(2010)
+        const merged = await organisations.getOne({ organisation_id: akvaplan!.organisation_id })
+        expect(merged!.organisation_edmo_id).toBe(2010)
+        expect(merged!.organisation_ror_id).toBe("03nrps502")
+    })
+
+    test("an organisation is created with its ids, the ROR id is set, read back and unique : ok", async () => {
+        const lov_id = await organisations.createOne({ organisation_name: "Laboratoire d'Océanographie de Villefranche", organisation_ror_id: "05r5y6641" })
+        const lov = await organisations.getOne({ organisation_ror_id: "05r5y6641" })
+        expect(lov).toMatchObject({ organisation_id: lov_id, organisation_edmo_id: null, organisation_ror_id: "05r5y6641", user_count: 0 })
+
+        await expect(organisations.createOne({ organisation_name: "Other", organisation_ror_id: "05r5y6641" })).rejects.toThrow(/UNIQUE/)
+        await expect(organisations.createOne({ organisation_name: "laboratoire d'océanographie de villefranche" })).rejects.toThrow(/UNIQUE/)
+
+        const imev_id = await organisations.createOne({ organisation_name: "IMEV", organisation_edmo_id: 1279 })
+        await organisations.updateOne({ organisation_id: imev_id, organisation_ror_id: "05jpad840" })
+        expect((await organisations.getOne({ organisation_id: imev_id }))!.organisation_ror_id).toBe("05jpad840")
+        await organisations.updateOne({ organisation_id: imev_id, organisation_ror_id: null })
+        expect((await organisations.getOne({ organisation_id: imev_id }))!.organisation_ror_id).toBeNull()
+
+        // An organisation with a ROR id (or an EDMO id) but no user stays offered to the users
+        expect(await users.getDistinctOrganisations()).toEqual(["IMEV", "Laboratoire d'Océanographie de Villefranche"])
     })
 
     test("transactions of different data sources on the same connection wait for each other : ok", async () => {

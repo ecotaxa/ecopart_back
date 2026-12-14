@@ -36,6 +36,9 @@ import { MergeOrganisations } from './domain/use-cases/organisation/merge-organi
 import { DeleteOrganisation } from './domain/use-cases/organisation/delete-organisation'
 import { SearchEdmoOrganisations } from './domain/use-cases/organisation/search-edmo-organisations'
 import { EdmoAdapter } from './infra/edmo/edmo'
+import { SearchRorOrganisations } from './domain/use-cases/organisation/search-ror-organisations'
+import { IdentifyOrganisation } from './domain/use-cases/organisation/identify-organisation'
+import { RorAdapter } from './infra/ror/ror'
 import NotificationRouter from './presentation/routers/notification-router'
 import VersionRouter from './presentation/routers/version-router'
 import { setServedApiVersion } from './presentation/openapi/swagger-definition'
@@ -379,16 +382,18 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     const broadcast_message_repo = new BroadcastMessageRepositoryImpl(broadcast_message_dataSource)
     const organisation_repo = new OrganisationRepositoryImpl(organisation_dataSource)
     const edmoAdapter = new EdmoAdapter()
+    const rorAdapter = new RorAdapter()
+    const identifyOrganisation = new IdentifyOrganisation(organisation_repo, edmoAdapter, rorAdapter)
 
     const userMiddleWare =
         UserRouter(
             new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
             new MiddlewareUserValidation(countriesAdapter),
             new MiddlewareAuthValidation(),
-            new CreateUser(user_repo, transporter, mailerAdapter),
+            new CreateUser(user_repo, transporter, mailerAdapter, identifyOrganisation),
             new MigrateUsers(user_repo, transporter, mailerAdapter, project_repo, privilege_repo),
             new ResendMigrationEmails(user_repo, transporter, mailerAdapter),
-            new UpdateUser(user_repo),
+            new UpdateUser(user_repo, identifyOrganisation),
             new ValidUser(user_repo, project_repo, privilege_repo),
             new DeleteUser(user_repo, privilege_repo, ecotaxa_account_repo),
             new LoginEcotaxaAccount(user_repo, ecotaxa_account_repo),
@@ -513,7 +518,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new UpdateOrganisation(user_repo, organisation_repo),
         new MergeOrganisations(user_repo, organisation_repo),
         new DeleteOrganisation(user_repo, organisation_repo),
-        new SearchEdmoOrganisations(user_repo, edmoAdapter)
+        new SearchEdmoOrganisations(user_repo, edmoAdapter),
+        new SearchRorOrganisations(user_repo, rorAdapter)
     ))
     server.use("/notifications", NotificationRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),

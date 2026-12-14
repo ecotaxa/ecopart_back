@@ -1,9 +1,11 @@
 import { NextFunction, Request, Response } from 'express';
 import { body, param, query, validationResult } from 'express-validator';
+import { rorIdFrom } from '../../domain/utils/organisation-name';
 
 export interface IMiddlewareOrganisationValidation {
     rulesSearchOrganisations: any[];
     rulesSearchEdmoOrganisations: any[];
+    rulesSearchRorOrganisations: any[];
     rulesUpdateOrganisation: any[];
     rulesMergeOrganisations: any[];
     rulesDeleteOrganisation: any[];
@@ -40,6 +42,14 @@ export class MiddlewareOrganisationValidation implements IMiddlewareOrganisation
         reportErrors,
     ];
 
+    rulesSearchRorOrganisations = [
+        query('name')
+            .isString().withMessage('name is required.').bail()
+            .trim()
+            .isLength({ min: 3, max: 200 }).withMessage('name must have 3 to 200 characters, or be a ROR id.'),
+        reportErrors,
+    ];
+
     rulesUpdateOrganisation = [
         organisationIdParam(),
         body('organisation_name').optional()
@@ -51,9 +61,13 @@ export class MiddlewareOrganisationValidation implements IMiddlewareOrganisation
         body('organisation_edmo_id').optional({ values: 'undefined' })
             .custom((value: unknown) => value === null || (Number.isInteger(value) && (value as number) > 0))
             .withMessage('organisation_edmo_id must be a positive integer or null.'),
+        // null removes the ROR id; the id or its https://ror.org/ URL
+        body('organisation_ror_id').optional({ values: 'undefined' })
+            .custom((value: unknown) => value === null || (typeof value === "string" && rorIdFrom(value) !== null))
+            .withMessage('organisation_ror_id must be a ROR id (e.g. 05r5y6641) or null.'),
         body()
-            .custom((value: any) => value && (value.organisation_name !== undefined || value.organisation_edmo_id !== undefined))
-            .withMessage('Nothing to update: send organisation_name and/or organisation_edmo_id.'),
+            .custom((value: any) => value && (value.organisation_name !== undefined || value.organisation_edmo_id !== undefined || value.organisation_ror_id !== undefined))
+            .withMessage('Nothing to update: send organisation_name, organisation_edmo_id and/or organisation_ror_id.'),
         reportErrors,
     ];
 

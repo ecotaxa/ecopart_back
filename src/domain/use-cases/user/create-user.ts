@@ -3,18 +3,26 @@ import { UserRequestCreationModel, UserResponseModel } from "../../entities/user
 import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { CreateUserUseCase } from "../../interfaces/use-cases/user/create-user";
 import { MailerWrapper } from "../../../infra/mailer/nodemailer-wrapper";
+import { IdentifyOrganisationUseCase } from "../../interfaces/use-cases/organisation/identify-organisation";
 
 export class CreateUser implements CreateUserUseCase {
     userRepository: UserRepository
     transporter: Transporter
     mailer: MailerWrapper
+    // Looks the typed organisation up in EDMO then ROR; without it the typed name is kept
+    identifyOrganisation?: IdentifyOrganisationUseCase
 
-    constructor(userRepository: UserRepository, transporter: Transporter, mailer: MailerWrapper) {
+    constructor(userRepository: UserRepository, transporter: Transporter, mailer: MailerWrapper, identifyOrganisation?: IdentifyOrganisationUseCase) {
         this.transporter = transporter
         this.userRepository = userRepository
         this.mailer = mailer
+        this.identifyOrganisation = identifyOrganisation
     }
-    async execute(user: UserRequestCreationModel): Promise<void> {
+    async execute(typed_user: UserRequestCreationModel): Promise<void> {
+        const user = this.identifyOrganisation && typed_user.organisation !== undefined
+            ? { ...typed_user, organisation: await this.identifyOrganisation.execute(typed_user.organisation) }
+            : typed_user;
+
         // Retrieve a pre-existing user by email
         const preexistentUser = await this.userRepository.getUser({ email: user.email });
 
