@@ -103,8 +103,8 @@ describe("Import pre-checks in the source folder", () => {
         });
     });
 
-    describe("qc_lvl1 requires an operator email", () => {
-        const UVP5_HEADER = "cruise;ship;filename;profileid\nm1;ship;file_a;s1\nm1;ship;file_b;s2\nm1;ship;file_c;absent\n";
+    describe("qc_lvl1 requires an operator email and a position", () => {
+        const UVP5_HEADER = "cruise;ship;filename;profileid;bottomdepth;ctdrosettefilename;latitude;longitude\nm1;ship;file_a;s1;2000;ctd;43.4111;7.1901\nm1;ship;file_b;s2;2000;ctd;43.4111;7.1901\nm1;ship;file_c;absent;2000;ctd;43.4111;7.1901\n";
         const list = (project: string, instrument_model: string, inspected?: string[]) =>
             repo.listImportableSamples(project, instrument_model, path.join(tmp, "storage", "1"), 1, inspected);
         const qc = (samples: { sample_name: string, qc_lvl1: boolean | null, qc_lvl1_comment: string }[]) =>
@@ -180,6 +180,36 @@ describe("Import pre-checks in the source folder", () => {
                     ["absent", false, "Sample not found in work folder"],
                 ]);
             });
+
+            test("fails the samples without a position: a line cut short, an empty field or nan", async () => {
+                writeUvp5Project();
+                for (const name of ["s3", "s4"]) fs.mkdirSync(path.join(tmp, "uvp5_m1", "work", name), { recursive: true });
+                fs.writeFileSync(path.join(tmp, "uvp5_m1", "meta", "uvp5_header_m1.txt"), [
+                    "cruise;ship;filename;profileid;bottomdepth;ctdrosettefilename;latitude;longitude;firstimage",
+                    "m1;ship;file;s1;2000;ctd",
+                    "m1;ship;file;s2;2000;ctd;;7.1901;1",
+                    "m1;ship;file;s3;2000;ctd;nan;NA;1",
+                    "m1;ship;file;s4;2000;ctd;43.4111;7.1901;1",
+                ].join("\n") + "\n");
+
+                expect(qc(await list("uvp5_m1", "UVP5HD"))).toEqual([
+                    ["s1", false, "no latitude and no longitude: correct the position in the meta header"],
+                    ["s2", false, "no latitude: correct the position in the meta header"],
+                    ["s3", false, "latitude nan is not a number and longitude NA is not a number: correct the position in the meta header"],
+                    ["s4", true, ""],
+                ]);
+            });
+
+            test("fails the samples outside the latitude and longitude ranges, read in degrees.minutes", async () => {
+                writeUvp5Project();
+                fs.writeFileSync(path.join(tmp, "uvp5_m1", "meta", "uvp5_header_m1.txt"),
+                    "cruise;ship;filename;profileid;bottomdepth;ctdrosettefilename;latitude;longitude\nm1;ship;file;s1;2000;ctd;95.1;-180.3\nm1;ship;file;s2;2000;ctd;-89.5959;179.5959\n");
+
+                expect(qc(await list("uvp5_m1", "UVP5HD"))).toEqual([
+                    ["s1", false, "latitude 95.1 is outside [-90, 90] and longitude -180.3 is outside [-180, 180]: correct the position in the meta header"],
+                    ["s2", true, ""],
+                ]);
+            });
         });
 
         test("UVP6 positions are decimal degrees: a decimal part of 0.60 or more is fine", async () => {
@@ -190,9 +220,9 @@ describe("Import pre-checks in the source folder", () => {
             expect(qc(await list("uvp6_pos", "UVP6LP"))).toEqual([["s1", false, "Sample not found in ecodata folder"]]);
         });
 
-        describe("UVP6: HW_CONF.Operator_email of each sample's metadata.ini", () => {
+        describe("UVP6: HW_CONF.Operator_email and the position of each sample's metadata.ini", () => {
             const particule_zip = (name: string) => path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`);
-            const metadataIni = (hw_conf: string) => `[sample_metadata]\nprofileid=x\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n`;
+            const metadataIni = (hw_conf: string, position = "latitude=43.6798\nlongitude=7.9") => `[sample_metadata]\nprofileid=x\n${position}\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n`;
             const writeUvp6Sample = (name: string, hw_conf: string | null) => {
                 fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
                 return hw_conf === null ? Promise.resolve() : writeZip(particule_zip(name), { "metadata.ini": metadataIni(hw_conf) });
@@ -212,6 +242,29 @@ describe("Import pre-checks in the source folder", () => {
                     ["s1", true, ""],
                     ["s2", false, "no Operator_email in the HW_CONF section of metadata.ini (ecodata/s2/s2_Particule.zip)"],
                     ["s3", false, "ecodata/s3/s3_Particule.zip not found"],
+                ]);
+            });
+
+            test("fails the samples without a usable position: absent, empty, nan or outside the ranges", async () => {
+                const EMAIL = "Operator_email=marc.picheral@imev-mer.fr";
+                fs.writeFileSync(path.join(tmp, "uvp6_m1", "meta", "uvp6_header_m1.txt"),
+                    "cruise;ship;filename;profileid\n" + ["s1", "s2", "s3", "s4", "s5"].map(name => `m1;ship;file;${name}`).join("\n") + "\n");
+                const writeSample = async (name: string, hw_conf: string, position: string) => {
+                    fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
+                    await writeZip(particule_zip(name), { "metadata.ini": metadataIni(hw_conf, position) });
+                };
+                await writeSample("s1", EMAIL, "longitude=7.9");
+                await writeSample("s2", EMAIL, "latitude=\nlongitude=7.9");
+                await writeSample("s3", EMAIL, "latitude=nan\nlongitude=nan");
+                await writeSample("s4", EMAIL, "latitude=-90.5\nlongitude=180.01");
+                await writeSample("s5", "Gain=6", "latitude=91\nlongitude=-180");
+
+                expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([
+                    ["s1", false, "no latitude in the sample_metadata section of metadata.ini (ecodata/s1/s1_Particule.zip)"],
+                    ["s2", false, "no latitude in the sample_metadata section of metadata.ini (ecodata/s2/s2_Particule.zip)"],
+                    ["s3", false, "latitude nan is not a number and longitude nan is not a number in the sample_metadata section of metadata.ini (ecodata/s3/s3_Particule.zip)"],
+                    ["s4", false, "latitude -90.5 is outside [-90, 90] and longitude 180.01 is outside [-180, 180] in the sample_metadata section of metadata.ini (ecodata/s4/s4_Particule.zip)"],
+                    ["s5", false, "no Operator_email in the HW_CONF section of metadata.ini (ecodata/s5/s5_Particule.zip), latitude 91 is outside [-90, 90] in the sample_metadata section of metadata.ini (ecodata/s5/s5_Particule.zip)"],
                 ]);
             });
 
@@ -312,7 +365,7 @@ describe("Import pre-checks in the source folder", () => {
                 fs.writeFileSync(path.join(tmp, "uvp6_m1", "meta", "uvp6_header_m1.txt"), header);
                 for (const [name, hw_conf] of Object.entries(samples)) {
                     fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
-                    await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`), { "metadata.ini": `[sample_metadata]\nprofileid=${name}\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n` });
+                    await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`), { "metadata.ini": `[sample_metadata]\nprofileid=${name}\nlatitude=43.6798\nlongitude=7.9\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n` });
                 }
             };
             const EMAIL = "Operator_email=marc.picheral@imev-mer.fr";

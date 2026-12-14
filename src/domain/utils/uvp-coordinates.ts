@@ -14,14 +14,22 @@ export function minutesPartIsValid(value: number): boolean {
     return Math.abs(round5(value - Math.trunc(value))) < 0.6;
 }
 
-// Why a value of a UVP5 header cannot be read as degrees.minutes, or null when it can. Such a value
-// was typed in another unit or mistyped, nobody can tell which: the sample is refused at import
-// rather than placed at a guessed position.
-export function degreesMinutesProblem(field: "latitude" | "longitude", text: string | undefined): string | null {
-    if (text === undefined || DEGREES_MINUTES_SECONDS.test(text)) return null;
-    const value = parseFloat(text);
-    if (Number.isNaN(value) || minutesPartIsValid(value)) return null;
-    return `${field} ${text.trim()} is not in degrees.minutes (the decimal part holds the minutes and must be below 0.60)`;
+// Why a position of a sample header cannot be stored, or null when it can. No sample exists without a
+// position: a missing or unreadable one refuses the sample at import, it is never stored as NULL.
+// A UVP5 value that cannot be degrees.minutes was typed in another unit or mistyped, nobody can tell
+// which: the sample is refused rather than placed at a guessed position.
+export function positionProblem(field: "latitude" | "longitude", raw: unknown, notation: UvpCoordinateNotation): string | null {
+    const text = raw === undefined || raw === null ? "" : String(raw).trim();
+    if (text === "") return `no ${field}`;
+    const is_dms = DEGREES_MINUTES_SECONDS.test(text);
+    if (!is_dms && Number.isNaN(parseFloat(text))) return `${field} ${text} is not a number`;
+    if (notation === "degrees.minutes" && !is_dms && !minutesPartIsValid(parseFloat(text))) {
+        return `${field} ${text} is not in degrees.minutes (the decimal part holds the minutes and must be below 0.60)`;
+    }
+    // In degrees.minutes the integer part is the degrees too (90.00 is 90°00'): the ranges of the
+    // converted value are those of the written one.
+    const limit = field === "latitude" ? 90 : 180;
+    return Math.abs(parseUvpCoordinate(text, notation)) <= limit ? null : `${field} ${text} is outside [-${limit}, ${limit}]`;
 }
 
 export function parseUvpCoordinate(text: string, notation: UvpCoordinateNotation): number {

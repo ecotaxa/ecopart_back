@@ -1,4 +1,4 @@
-import { degreesMinutesProblem, parseUvpCoordinate } from "../../../src/domain/utils/uvp-coordinates";
+import { parseUvpCoordinate, positionProblem } from "../../../src/domain/utils/uvp-coordinates";
 
 describe("parseUvpCoordinate", () => {
     // Values checked against legacy EcoPart on preprod samples (new stored value -> legacy value)
@@ -42,16 +42,63 @@ describe("parseUvpCoordinate", () => {
     });
 });
 
-describe("degreesMinutesProblem", () => {
-    test.each(["43.4111", "-21.5997", "7.5999", "-18.0", "43°41 06", "", undefined])("%s can be degrees.minutes (or is not a number to judge) : ok, no problem", (text) => {
-        expect(degreesMinutesProblem("latitude", text)).toBeNull();
+describe("positionProblem", () => {
+    test.each(["43.4111", "-21.5997", "7.5999", "-18.0", "43°41 06", " 7.1901 "])("degrees.minutes %s : ok, no problem", (text) => {
+        expect(positionProblem("latitude", text, "degrees.minutes")).toBeNull();
     });
 
     test.each([
         ["latitude", "32.9"],
         ["longitude", "-64.6"],
         ["longitude", " -149.7199 "],
-    ] as const)("%s %s has a decimal part of 0.60 or more : ko, the problem names the value", (field, text) => {
-        expect(degreesMinutesProblem(field, text)).toBe(`${field} ${text.trim()} is not in degrees.minutes (the decimal part holds the minutes and must be below 0.60)`);
+    ] as const)("degrees.minutes %s %s has a decimal part of 0.60 or more : ko, the problem names the value", (field, text) => {
+        expect(positionProblem(field, text, "degrees.minutes")).toBe(`${field} ${text.trim()} is not in degrees.minutes (the decimal part holds the minutes and must be below 0.60)`);
+    });
+
+    test.each(["degrees.minutes", "decimal degrees"] as const)("%s, a missing or blank value : ko, no sample without a position", (notation) => {
+        for (const value of [undefined, null, "", "   "]) expect(positionProblem("longitude", value, notation)).toBe("no longitude");
+    });
+
+    test.each(["degrees.minutes", "decimal degrees"] as const)("%s, a value that is not a number : ko", (notation) => {
+        expect(positionProblem("latitude", "nan", notation)).toBe("latitude nan is not a number");
+        expect(positionProblem("latitude", " NA ", notation)).toBe("latitude NA is not a number");
+    });
+
+    test.each([
+        ["latitude", 90],
+        ["latitude", "-90"],
+        ["longitude", "180"],
+        ["longitude", -179.99],
+        ["latitude", "-89°59 59"],
+    ] as const)("decimal degrees %s %s within its range : ok, a number from the INI parser too", (field, value) => {
+        expect(positionProblem(field, value, "decimal degrees")).toBeNull();
+    });
+
+    test.each([
+        ["latitude", "90.00001", "latitude 90.00001 is outside [-90, 90]"],
+        ["latitude", -91, "latitude -91 is outside [-90, 90]"],
+        ["longitude", "180.5", "longitude 180.5 is outside [-180, 180]"],
+        ["longitude", "-200", "longitude -200 is outside [-180, 180]"],
+        ["latitude", "Infinity", "latitude Infinity is outside [-90, 90]"],
+    ] as const)("decimal degrees %s %s outside its range : ko", (field, value, problem) => {
+        expect(positionProblem(field, value, "decimal degrees")).toBe(problem);
+    });
+
+    test.each([
+        ["latitude", "89.5959"],
+        ["latitude", "-90.0"],
+        ["longitude", "179.5959"],
+        ["longitude", "-180"],
+    ] as const)("degrees.minutes %s %s within its range : ok", (field, text) => {
+        expect(positionProblem(field, text, "degrees.minutes")).toBeNull();
+    });
+
+    test.each([
+        ["latitude", "90.01", "latitude 90.01 is outside [-90, 90]"],
+        ["latitude", "-95.1", "latitude -95.1 is outside [-90, 90]"],
+        ["longitude", "180.3", "longitude 180.3 is outside [-180, 180]"],
+        ["longitude", "-200.2", "longitude -200.2 is outside [-180, 180]"],
+    ] as const)("degrees.minutes %s %s outside its range : ko, the same bounds as in decimal degrees", (field, text, problem) => {
+        expect(positionProblem(field, text, "degrees.minutes")).toBe(problem);
     });
 });

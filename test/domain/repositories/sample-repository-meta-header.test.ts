@@ -46,7 +46,7 @@ describe("Meta header choice", () => {
         for (const sample of samples) {
             fs.mkdirSync(path.join(tmp, project, data_folder, sample), { recursive: true });
             if (data_folder === "ecodata") {
-                await writeZip(path.join(tmp, project, data_folder, sample, `${sample}_Particule.zip`), { "metadata.ini": "[sample_metadata]\n[HW_CONF]\nOperator_email=op@example.org\n[ACQ_CONF]\n" });
+                await writeZip(path.join(tmp, project, data_folder, sample, `${sample}_Particule.zip`), { "metadata.ini": "[sample_metadata]\nlatitude=43.6798\nlongitude=7.9\n[HW_CONF]\nOperator_email=op@example.org\n[ACQ_CONF]\n" });
             }
         }
     }
