@@ -19,47 +19,39 @@ export class CreateUser implements CreateUserUseCase {
         this.identifyOrganisation = identifyOrganisation
     }
     async execute(typed_user: UserRequestCreationModel): Promise<void> {
+        // Retrieve a pre-existing user by email
+        const preexistentUser = await this.userRepository.getUser({ email: typed_user.email });
+
+        // Refused before the organisation is identified: identifying it may create it, with an EDMO or ROR
+        // id, and offer it to everyone on the sign-up form
+        if (preexistentUser?.deleted) throw new Error("User is deleted");
+        if (preexistentUser?.valid_email) throw new Error("Valid user already exists");
+
         const user = this.identifyOrganisation && typed_user.organisation !== undefined
             ? { ...typed_user, organisation: await this.identifyOrganisation.execute(typed_user.organisation) }
             : typed_user;
 
-        // Retrieve a pre-existing user by email
-        const preexistentUser = await this.userRepository.getUser({ email: user.email });
-
-        // Check if a user with the given email already exists
+        // The user exists but hasn't validated their email
         if (preexistentUser) {
-            // User should not be deleted
-            if (preexistentUser.deleted) throw new Error("User is deleted");
+            // Update the preexisting user with new information
+            const updateCount = await this.userRepository.standardUpdateUser({
+                user_id: preexistentUser.user_id,
+                first_name: user.first_name,
+                last_name: user.last_name,
+                organisation: user.organisation,
+                country: user.country,
+                user_planned_usage: user.user_planned_usage
+            });
+            if (updateCount === 0) { throw new Error("Cannot update preexistent user"); }
 
-            // If the user exists but hasn't validated their email
-            if (!preexistentUser.valid_email) {
-                // Update the preexisting user with new information
-                const updateCount = await this.userRepository.standardUpdateUser({
-                    user_id: preexistentUser.user_id,
-                    first_name: user.first_name,
-                    last_name: user.last_name,
-                    organisation: user.organisation,
-                    country: user.country,
-                    user_planned_usage: user.user_planned_usage
-                });
-                if (updateCount === 0) { throw new Error("Cannot update preexistent user"); }
+            // Update password
+            await this.userRepository.changePassword({ user_id: preexistentUser.user_id, new_password: user.password })
+            // Retrieve the updated user information
+            const updatedUser = await this.userRepository.getUser({ user_id: preexistentUser.user_id });
+            if (!updatedUser) { throw new Error("Cannot find updated preexistent user"); }
 
-                // Update password
-                await this.userRepository.changePassword({ user_id: preexistentUser.user_id, new_password: user.password })
-                // Retrieve the updated user information
-                const updatedUser = await this.userRepository.getUser({ user_id: preexistentUser.user_id });
-                if (!updatedUser) { throw new Error("Cannot find updated preexistent user"); }
-
-                await this.generateTokenAndSendEmail(updatedUser)
-
-                // Remove the confirmation code from the user object before sending it
-                // const publicUser = this.userRepository.toPublicUser(updatedUser)
-                return;
-                // return publicUser;
-            } else {
-                // If the user exists and has already validated their email
-                throw new Error("Valid user already exists");
-            }
+            await this.generateTokenAndSendEmail(updatedUser)
+            return;
         }
 
         // If no preexisting user is found, create a new user

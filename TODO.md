@@ -26,6 +26,7 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 
 - A new organisation is looked up in EDMO then ROR by its exact name (`IdentifyOrganisation`), as EcoTaxa does. Not done: the EDMO/ROR suggestions of EcoTaxa's registration form (the sign-up form only offers the referential's names), and a ROR lookup for the legacy users imported by `MigrateUsers` (bulk, would hammer EDMO and ROR).
 - `051_organisation_ror_id` gives the ROR ids of EcoTaxa's `af45d71653e4_organizations_ror` by name (that migration matches EcoTaxa organisation ids); a name with two ROR ids there (Instituto Politécnico de Setúbal/IPMA) is left to an admin, EcoPart keeps one ROR id per organisation.
+- ROR is queried without a client id (decided 14 Dec 2026): ROR limits unidentified clients to 50 requests per 5 minutes. If ROR lookups start failing with status 429 in the logs, register a free id (https://ror.org/api-client-id) and send it in a `Client-Id` header from `infra/ror/ror.ts`.
 
 ## Explore
 

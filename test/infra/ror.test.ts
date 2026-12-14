@@ -1,4 +1,4 @@
-import { rorNames, rorOrganisation } from "../../src/infra/ror/ror";
+import { rorNames, rorOrganisation, rorQueryText } from "../../src/infra/ror/ror";
 import { isRorId, rorIdFrom } from "../../src/domain/utils/organisation-name";
 
 // Items as the ROR API v2 gives them (from EcoTaxa's QA/py/tests/test_ror_fetcher.py)
@@ -28,6 +28,18 @@ describe("ROR adapter helpers", () => {
         sorbonne.names.reverse();
         expect(rorNames(sorbonne)).toEqual(["Sorbonne Université", "Sorbonne University"]);
         expect(rorNames({})).toEqual([]);
+    });
+
+    test("the searched name is escaped for ROR's query string, its words kept : ok", () => {
+        // Answered 200 with `errors` by ROR when "/" is not escaped
+        expect(rorQueryText(" Instituto Politécnico de Setúbal/Instituto Português do Mar e Atmosfera "))
+            .toBe("Instituto Politécnico de Setúbal\\/Instituto Português do Mar e Atmosfera");
+        expect(rorQueryText("IFREMER: Brest")).toBe("IFREMER\\: Brest");
+        expect(rorQueryText("Universidade Federal do Paraná (UFPR)")).toBe("Universidade Federal do Paraná \\(UFPR\\)");
+        expect(rorQueryText("Zagreb University - BIOL - PMF")).toBe("Zagreb University \\- BIOL \\- PMF");
+        expect(rorQueryText("SCIENCE AND TECHNOLOGY OR NOT")).toBe("SCIENCE and TECHNOLOGY or not");
+        expect(rorQueryText("NORTHEASTERN REGIONAL ASSOCIATION")).toBe("NORTHEASTERN REGIONAL ASSOCIATION");
+        expect(rorQueryText("St. Mary's College & co")).toBe("St. Mary's College \\& co");
     });
 
     test("an active item becomes an organisation, a withdrawn or incomplete one is dropped : ok", () => {

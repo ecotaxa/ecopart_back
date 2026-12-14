@@ -13,6 +13,16 @@ export const ROR_UNREACHABLE_MESSAGE = "ROR cannot be reached";
 // The names of an organisation which are its name, not e.g. its acronym
 const NAME_TYPES = ["ror_display", "label"];
 
+// The text of ROR's `query` parameter for a name: ROR passes it to an Elasticsearch query string, where
+// "/" fails the whole search (answered 200 with `errors`), ":" makes a field query and AND/OR/NOT are
+// operators. The reserved characters are escaped and those words lowercased, so that the name is searched
+// as words.
+export function rorQueryText(name: string): string {
+    return name.trim()
+        .replace(/[+\-=&|><!(){}[\]^"~*?:\\/]/g, character => `\\${character}`)
+        .replace(/\b(AND|OR|NOT)\b/g, word => word.toLowerCase());
+}
+
 // The names of a ROR item, its display name first
 export function rorNames(item: any): string[] {
     const names: string[] = [];
@@ -39,7 +49,7 @@ export class RorAdapter implements RorWrapper {
     async search(name_part: string): Promise<RorOrganisationModel[]> {
         const part = name_part.trim();
         if (part.length < ROR_MIN_SEARCH_LENGTH) return [];
-        return this.items(await this.query({ query: part }))
+        return this.items(await this.query({ query: rorQueryText(part) }))
             .map(rorOrganisation)
             .filter((organisation): organisation is RorOrganisationModel => organisation !== null)
             .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
@@ -48,7 +58,7 @@ export class RorAdapter implements RorWrapper {
     async findByName(name: string): Promise<RorOrganisationModel[]> {
         const wanted = organisationNameKey(name);
         if (wanted === "") return [];
-        return this.items(await this.query({ query: name.trim() }))
+        return this.items(await this.query({ query: rorQueryText(name) }))
             .filter(item => rorNames(item).some(a_name => organisationNameKey(a_name) === wanted))
             .map(rorOrganisation)
             .filter((organisation): organisation is RorOrganisationModel => organisation !== null);
@@ -79,7 +89,13 @@ export class RorAdapter implements RorWrapper {
                 console.log(new Date().toISOString(), `ROR query failed with status ${response.status}`);
                 throw new Error(ROR_UNREACHABLE_MESSAGE);
             }
-            return await response.json();
+            const body = await response.json() as { errors?: unknown };
+            // A search ROR could not run is answered 200 with `errors` and no items: not "nothing matches"
+            if (Array.isArray(body?.errors) && body.errors.length > 0) {
+                console.log(new Date().toISOString(), `ROR query failed: ${String(body.errors[0]).slice(0, 300)}`);
+                throw new Error(ROR_UNREACHABLE_MESSAGE);
+            }
+            return body;
         } catch (error) {
             if ((error as Error).message !== ROR_UNREACHABLE_MESSAGE) {
                 console.log(new Date().toISOString(), `ROR query failed: ${(error as Error).message}`);
