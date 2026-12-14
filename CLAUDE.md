@@ -234,8 +234,12 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
 - **Exports**: binned (`POST /exports/binned`, task type `EXPORT`), raw archive (`EXPORT_RAW`),
   project backup (`BACKUP`, `EXPORT_BACKUP`); `format` tsv or parquet for generated tables. The
   raw export returns the files as they were imported: metadata edited in EcoPart is not
-  propagated into them (decision deferred). Units follow the export spec in `docs/` (pixel size
-  in mm, pressure in dbar).
+  propagated into them (decision deferred). Exported tables give `aa` in µm²/px and the pixel
+  size in µm (`instrument_settings_pixel_size_um`), the units of the UVP6 `metadata.ini`, for
+  every instrument; the database, the API and the front keep mm²/px and mm, and only the export
+  converts (`aaInUvp6Unit`, `pixelSizeInUvp6Unit`; units decided 30 Nov 2026, conversion at export
+  only confirmed 14 Dec 2026). Pressures and depths are
+  in dbar / m, `sample_type` is `depth` / `time`.
 - **Explore**: cross-project selection, map, stats and curves, open to anonymous users.
   EcoTaxa figures are kept per sample (`sample_ecotaxa_stats`), refreshed at most once a day by a
   background sweeper, with at most 2 EcoTaxa calls in flight and batches of 50
