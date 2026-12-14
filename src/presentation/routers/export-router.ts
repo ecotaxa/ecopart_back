@@ -78,8 +78,9 @@ export default function ExportRouter(
      *         without images.
      *       - `ctd_latitude` / `ctd_longitude`: the start position read from the CTD file `LAT`/`LON` columns;
      *         empty without an imported CTD or when the file has no position (UVP5 files have none).
-     *       - `instrument_settings_aa` is in mm² per pixel for every instrument; inside the copied UVP6 `lpm` artifacts,
-     *         `HW_CONF.Aa` keeps the instrument's unit (10^6 times larger). See the archive README, column by column.
+     *       - `instrument_settings_aa` (µm² per pixel) and `instrument_settings_pixel_size_um` (µm) are written in the
+     *         units of the UVP6 `metadata.ini` for every instrument, so they match `HW_CONF.Aa` and `HW_CONF.Pixel_Size`
+     *         inside the copied UVP6 `lpm` artifacts. The API keeps mm² per pixel and mm. See the archive README.
      *       - The header values *inside* the copied `lpm` / `instrument_config` artifacts are still the original
      *         acquisition values and can disagree with `metadata/samples.tsv` (re-processed lat/long, ISO-normalised
      *         dates, serial-number convention).
