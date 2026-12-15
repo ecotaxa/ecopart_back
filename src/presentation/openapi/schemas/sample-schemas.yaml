@@ -299,15 +299,18 @@ components:
           nullable: true
           description: |
             Start latitude read from the imported CTD file (decimal degrees, negative for South): the `LAT` column
-            (case-insensitive; `latitude` also accepted) of the first data row whose latitude and longitude are both valid.
-            Null when no CTD file is imported, or when the file has no position columns or no valid row (e.g. UVP5 files).
+            (case-insensitive; `latitude` also accepted, a unit may follow the name as in `LATITUDE (degree north)`)
+            of the first data row whose latitude and longitude are both valid. In a file without these columns,
+            `NAV_LATITUDE` (SeaExplorer glider files), converted from degrees and minutes `ddmm.mmm`.
+            Null when no CTD file is imported, or when the file has no position columns or no valid row (most UVP5 files).
           example: 63.3475635770627
         ctd_longitude:
           type: number
           nullable: true
           description: |
             Start longitude read from the imported CTD file (decimal degrees, negative for West): the `LON` column
-            (case-insensitive; `long` and `longitude` also accepted), same row as `ctd_latitude`.
+            (case-insensitive; `long` and `longitude` also accepted, a unit may follow the name), or else
+            `NAV_LONGITUDE` converted from degrees and minutes. Same row as `ctd_latitude`.
           example: -20.2736111743117
         use_ctd_coordinates:
           type: boolean

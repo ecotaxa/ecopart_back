@@ -489,6 +489,13 @@ describe("binCtdRows", () => {
         expect(binCtdRows(rows, "depth", 5, false)).toEqual({ positions: [], columns: ["temperature [degc]"], means: [] });
     });
 
+    test("a position is not a variable, whatever its spelling: with a unit, or NAV_LATITUDE / NAV_LONGITUDE", () => {
+        const columns = ["pressure [db]", "latitude (degree north)", "longitude (degree east)", "lat [deg]", "nav_latitude", "nav_longitude", "nav_depth"];
+        const rows: CtdRows = { columns, values: [[1, 66.9, -1.8, 66.9, 5047.593, -1930.505, 1.2]], time_ms: [null] };
+
+        expect(binCtdRows(rows, "depth", 5, false).columns).toEqual(["nav_depth"]);
+    });
+
     test("on the time axis, bins are aligned on midnight UTC, like the particle bins", () => {
         const rows = ctd([[1, 13, 38.1], [2, 12, 38.2], [3, 11, 38.3], [4, 99, 99]], [T0, T0 + 30 * 60_000, T0 + 80 * 60_000, null]);
 

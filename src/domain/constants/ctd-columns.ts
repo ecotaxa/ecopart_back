@@ -48,3 +48,12 @@ const withoutUnit = (column: string) => column.replace(/\s*(\([^()]*\)|\[[^[\]]*
 
 export const isCtdLatitudeColumn = (column: string): boolean => CTD_LATITUDE_COLUMNS.has(withoutUnit(column));
 export const isCtdLongitudeColumn = (column: string): boolean => CTD_LONGITUDE_COLUMNS.has(withoutUnit(column));
+
+// Position columns (lower-cased) of the SeaExplorer glider files. Unlike the columns above, which hold
+// decimal degrees, they are written in degrees and minutes, "ddmm.mmm": 5047.593 is 50°47.593' North.
+export const CTD_NAV_LATITUDE_COLUMN = "nav_latitude";
+export const CTD_NAV_LONGITUDE_COLUMN = "nav_longitude";
+
+// A column (lower-cased) holding a position, in either notation.
+export const isCtdPositionColumn = (column: string): boolean => isCtdLatitudeColumn(column) || isCtdLongitudeColumn(column)
+    || column === CTD_NAV_LATITUDE_COLUMN || column === CTD_NAV_LONGITUDE_COLUMN;
