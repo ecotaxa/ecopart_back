@@ -39,7 +39,7 @@ Structural, to keep in mind (not fixable in EcoPart alone):
   - No size estimate for the archive recovery: the page only says the size is known when the task ends. To do if asked: sum the sizes of the stored sample folders (a `du` per sample is too slow for a page load, the size would have to be kept on the sample at import).
   - The number of rows of the binned export is estimated by the front for depth profiles only (summed depth extent / bin size); nothing for time series, whose duration is not in the sample table.
   - The samples whose pivot cannot be read are only known when the task ends (WARNING lines of its log), not announced on the page.
-  - EcoTaxa per bin, CTD per bin, custom bin bounds, the ODV format and the unified particle export are shown greyed ("next version").
+  - EcoTaxa per bin, CTD per bin, custom bin bounds and the ODV format are shown greyed ("next version"). The unified particle export is not shown on the page (removed on 15 Dec 2026).
 - Renaming / grouping of EcoTaxa categories (modal of the mockups).
 - Samples imported before the ISO conversion keep their UVP date formats (`20120520080213`, `20230406-144332-820`). Explore reads them (`EXPLORE_SAMPLING_TIME` in `sqlite-sample-data-source.ts`), but the oldest-sample date of the privacy delays ignores them (`OLDEST_SAMPLE_UTC_DATE_TIME_SQL`), so a project with only such samples stays private. A migration converting them to ISO would align both.
 
