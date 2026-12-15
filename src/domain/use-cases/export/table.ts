@@ -3,8 +3,9 @@ import { TsvTableWriter } from "./tsv";
 import { ParquetTableWriter } from "./parquet";
 
 // The tables EcoPart generates in an export (`metadata/projects`, `metadata/samples`, the binned
-// `particles`) are described once, as typed columns, and written in the format the request asks
-// for. The files copied as imported are not tables and are not concerned.
+// `particles`) are described once, as typed columns. The particle table is written in the format
+// the request asks for, the metadata tables always as TSV. The files copied as imported are not
+// tables and are not concerned.
 
 export type TableColumnType = "string" | "integer" | "double" | "boolean" | "timestamp";
 

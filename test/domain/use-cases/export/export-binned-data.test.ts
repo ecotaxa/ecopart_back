@@ -357,7 +357,7 @@ describe("ExportBinnedData", () => {
             expect(mockSampleRepository.readPivotImages).toBeCalledWith(1, sampleModel_1.sample_name, "UVP5HD");
         });
 
-        test("format=parquet: the three tables are typed Parquet files, where NA and the empty cell are both null", async () => {
+        test("format=parquet: the particle table is a typed Parquet file, where NA and the empty cell are both null, and the metadata tables stay TSV", async () => {
             given([sample()], [project()]);
 
             await exportOf({ format: "parquet" });
@@ -366,7 +366,7 @@ describe("ExportBinnedData", () => {
             expect(outcome).toEqual({ outcome: "finished", detail: `http://localhost:3000/api/tasks/${TASK_ID}/file` });
             expect(mockTaskRepository.createTask).toBeCalledWith(expect.objectContaining({ task_params: expect.objectContaining({ format: "parquet" }) }));
             const entries = await zipEntries(zip_path());
-            expect(Object.keys(entries).sort()).toEqual(["README.md", "metadata/projects.parquet", "metadata/samples.parquet", "particles.parquet"]);
+            expect(Object.keys(entries).sort()).toEqual(["README.md", "metadata/projects.tsv", "metadata/samples.tsv", "particles.parquet"]);
 
             const particles = await readParquet(await zipEntryBuffer(zip_path(), "particles.parquet"));
             expect(particles.columns.slice(0, 3)).toEqual([
@@ -393,17 +393,27 @@ describe("ExportBinnedData", () => {
             expect(particles.rows[1]).toMatchObject({ subsample_water_volume: 0, subsample_utc_date_time_start: null, concentration_80p6um_102um: null, qcflag_80p6um_102um: BigInt(0) });
             expect(particles.rows[2]).toMatchObject({ intensity_102um_128um: 40 });
 
-            const samples_table = await readParquet(await zipEntryBuffer(zip_path(), "metadata/samples.parquet"));
-            expect(samples_table.rows[0]).toMatchObject({ ecopart_sample_id: BigInt(7), sample_name: sampleModel_1.sample_name });
+            expect(parseTsv(entries["metadata/samples.tsv"])[0]).toMatchObject({ ecopart_sample_id: "7", sample_name: sampleModel_1.sample_name });
+            expect(parseTsv(entries["metadata/projects.tsv"])[0]).toMatchObject({ ecopart_project_id: "1" });
 
+            expect(entries["README.md"]).toContain("│   ├── projects.tsv");
+            expect(entries["README.md"]).toContain("│   └── samples.tsv");
             expect(entries["README.md"]).toContain("└── particles.parquet");
-            expect(entries["README.md"]).toContain("Every table is an Apache Parquet file");
+            expect(entries["README.md"]).toContain("`particles.parquet` is an Apache Parquet file");
+            expect(entries["README.md"]).toContain("The two metadata tables are TSV files, whatever the format asked for the particle table. Every TSV is UTF-8");
+            expect(entries["README.md"]).toContain("The position of a sample is in `metadata/samples.tsv`");
+            expect(entries["README.md"]).toContain("## `metadata/projects.tsv`");
+            expect(entries["README.md"]).toContain("## `metadata/samples.tsv`");
             expect(entries["README.md"]).toContain("a null cell in `count_1px`, `count_2px`, `nb_black_images` and in the size-class blocks is the `NA` of the TSV form");
             expect(entries["README.md"]).toContain("a null cell in `subsample_utc_date_time_start`, `subsample_utc_date_time_stop`, `subsample_depth_start`, `subsample_depth_stop` is the empty cell of the TSV form");
             expect(entries["README.md"]).toContain("No column can hold both kinds of absence");
             expect(entries["README.md"]).toContain("## `particles.parquet`");
             expect(entries["README.md"]).toContain("| `subsample_water_volume` | double |");
-            expect(entries["README.md"]).not.toContain(".tsv");
+            expect(entries["README.md"]).not.toContain("particles.tsv");
+            expect(entries["README.md"]).not.toMatch(/(projects|samples)\.parquet/);
+            expect(log_messages).toContain("Request: 1 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, particle table format parquet");
+            expect(log_messages.some((m) => m.startsWith("Metadata: projects.tsv written"))).toBe(true);
+            expect(log_messages.some((m) => m.startsWith("Metadata: samples.tsv written"))).toBe(true);
             expect(log_messages.some((m) => m.includes("particles.tsv"))).toBe(false);
         });
 
@@ -570,7 +580,7 @@ describe("ExportBinnedData", () => {
             });
             expect(rows[0]).toMatchObject({ nb_black_images: "NA", black_count_80p6um_102um: "NA", black_intensity_80p6um_102um: "NA" });
             expect(mockTaskRepository.createTask).toBeCalledWith(expect.objectContaining({ task_params: expect.objectContaining({ black_blocks: true }) }));
-            expect(log_messages).toContain("Request: 2 sample(s) from 2 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, format tsv, with the black image blocks");
+            expect(log_messages).toContain("Request: 2 sample(s) from 2 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, particle table format tsv, with the black image blocks");
             expect(log_messages).toContain(`Particles: WARNING the black image blocks are NA for 1 UVP5 sample(s), an instrument that never acquires black images: ${sampleModel_1.sample_name}`);
             expect(entries["README.md"]).toContain("| `black_count_<lower>um_<upper>um` | integer |");
             expect(entries["README.md"]).toContain("| `black_intensity_<lower>um_<upper>um` | double |");
@@ -598,7 +608,7 @@ describe("ExportBinnedData", () => {
             expect(Math.round(Number(rows[0].concentration_64um_128um) * volume)).toBe(10);
             expect(rows[0]).toMatchObject({ intensity_32um_64um: "30", intensity_64um_128um: "14", qcflag_64um_128um: "0", concentration_128um_256um: "0" });
             expect(mockTaskRepository.createTask).toBeCalledWith(expect.objectContaining({ task_params: expect.objectContaining({ size_classes: "reduced" }) }));
-            expect(log_messages).toContain("Request: 1 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, format tsv, reduced size classes");
+            expect(log_messages).toContain("Request: 1 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, particle table format tsv, reduced size classes");
             expect(log_messages).toContain("Particles: 10 reduced size class(es) exported, from 32um_64um to 16400um_inf");
             expect(entries["README.md"]).toContain("Requested size classes: the 15 reduced classes");
             expect(entries["README.md"]).toContain("`64um_128um` is [64 µm, 128 µm)");
@@ -643,7 +653,7 @@ describe("ExportBinnedData", () => {
             await useCase.execute(current_user, { sample_ids: [7, 8] });
             expect((await task_finished).outcome).toBe("finished");
 
-            expect(log_messages).toContain("Request: 2 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, format tsv");
+            expect(log_messages).toContain("Request: 2 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, particle table format tsv");
             expect(log_messages).toContain("Request: project 1 'Perle 3' (UVP5HD): 2 sample(s)");
             expect(log_messages).toContain("Particles: 26 size class(es) exported, from 80p6um_102um to 26000um_inf");
             // Pressures 1 and 12 on 5 m bins: 0-5 m and 10-15 m hold an image, 5-10 m is crossed without one

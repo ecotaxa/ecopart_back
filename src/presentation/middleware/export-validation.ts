@@ -26,9 +26,10 @@ export class MiddlewareExportValidation implements IMiddlewareExportValidation {
         check("skip_not_validated")
             .optional()
             .isBoolean().withMessage('skip_not_validated must be a boolean.'),
+        // The route had a `format` until December 2026, for the metadata tables: refused rather than
+        // ignored, so that nobody asks for Parquet and gets TSV without being told.
         check("format")
-            .optional()
-            .isIn(EXPORT_TABLE_FORMATS).withMessage(`format must be one of: ${EXPORT_TABLE_FORMATS.join(", ")}.`),
+            .not().exists().withMessage('format is not accepted by the archive recovery: the metadata tables are always TSV. Remove it from the request.'),
         check("ecotaxa_exclude_not_living")
             .if((_value: any, { req }: any) => Array.isArray(req.body?.export_types) && req.body.export_types.includes("ecotaxa"))
             .exists().withMessage('ecotaxa_exclude_not_living is required when ecotaxa export is selected.')

@@ -107,16 +107,6 @@ describe("ExportRouter — POST /exports/archive", () => {
             );
         });
 
-        test("the table format is optional and forwarded", async () => {
-            jest.spyOn(exportRawDataUseCase, "execute").mockImplementation(() => Promise.resolve(TaskResponseModel_1));
-
-            const response = await request(server)
-                .post("/exports/archive")
-                .send({ sample_ids: [1], export_types: ["metadata"], format: "parquet" });
-
-            expect(response.status).toBe(200);
-            expect(exportRawDataUseCase.execute).toBeCalledWith(expect.anything(), expect.objectContaining({ format: "parquet" }));
-        });
     });
 
     describe("domain errors are mapped to status codes", () => {
@@ -131,7 +121,6 @@ describe("ExportRouter — POST /exports/archive", () => {
             ["Cannot find task", 404],
             ["Task type not found", 500],
             ["Sample(s) not validated: omer2_1, omer2_2", 409],
-            ["format must be one of: tsv, parquet", 422],
             ["Cannot create log file", 500],
         ];
 
@@ -166,7 +155,9 @@ describe("ExportRouter — POST /exports/archive", () => {
             ["export_types unknown value", { sample_ids: [1], export_types: ["vignettes"] }],
             ["ecotaxa selected without ecotaxa_exclude_not_living", { sample_ids: [1], export_types: ["ecotaxa"] }],
             ["ecotaxa_exclude_not_living not a boolean", { sample_ids: [1], export_types: ["ecotaxa"], ecotaxa_exclude_not_living: "yes please" }],
-            ["format unknown", { sample_ids: [1], export_types: ["metadata"], format: "csv" }],
+            // The route has no table format any more: the metadata tables are always TSV.
+            ["format sent, parquet", { sample_ids: [1], export_types: ["metadata"], format: "parquet" }],
+            ["format sent, even tsv", { sample_ids: [1], export_types: ["metadata"], format: "tsv" }],
         ];
 
         test.each(invalid_bodies)("%s", async (_label, body) => {
@@ -176,6 +167,18 @@ describe("ExportRouter — POST /exports/archive", () => {
 
             expect(response.status).toBe(422);
             expect(response.body.errors.length).toBeGreaterThan(0);
+            expect(exportRawDataUseCase.execute).toBeCalledTimes(0);
+        });
+
+        test("a format sent is refused with the reason: the metadata tables are always TSV", async () => {
+            jest.spyOn(exportRawDataUseCase, "execute");
+
+            const response = await request(server).post("/exports/archive").send({ ...valid_body, format: "parquet" });
+
+            expect(response.status).toBe(422);
+            expect(response.body.errors.map((error: { msg: string }) => error.msg)).toEqual([
+                "format is not accepted by the archive recovery: the metadata tables are always TSV. Remove it from the request.",
+            ]);
             expect(exportRawDataUseCase.execute).toBeCalledTimes(0);
         });
 

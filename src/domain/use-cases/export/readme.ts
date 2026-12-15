@@ -3,7 +3,6 @@
 // and the file contents cannot drift apart.
 
 import { RawExportType } from "../../interfaces/use-cases/export/export-raw-data";
-import { ExportTableFormat } from "../../entities/export";
 import { TableColumn } from "./table";
 import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 
@@ -131,21 +130,17 @@ export function formatTable(rows: Array<[string, string, string]>, columns: Tabl
     return lines.join("\n");
 }
 
-// How the generated tables are written, as every product's README states it.
-export function tableConventions(format: ExportTableFormat): string {
-    if (format === "parquet") {
-        return "Every table is an Apache Parquet file (Snappy compression). Its columns are typed as the tables below state: `string` (UTF-8 text, kept as stored), `integer` (64-bit), `double`, `boolean` and `timestamp` (UTC, millisecond precision). A missing value is a null cell. Read them with `arrow::read_parquet()` in R, `pandas.read_parquet()` or `polars.read_parquet()` in Python, `read_parquet()` in DuckDB.";
-    }
-    return "Every TSV is UTF-8, tab-separated, with one header row. Cells with embedded tabs/CR/LF are sanitised to a single space (no quoting). Booleans serialise as `true` / `false`; missing values are empty cells. Timestamps are ISO 8601 UTC.";
-}
+// How a TSV table is written, as every product's README states it: the metadata tables of every
+// export, and the particle table of a binned export asked in TSV.
+export const TSV_CONVENTIONS = "Every TSV is UTF-8, tab-separated, with one header row. Cells with embedded tabs/CR/LF are sanitised to a single space (no quoting). Booleans serialise as `true` / `false`; missing values are empty cells. Timestamps are ISO 8601 UTC.";
 
-export function renderReadme(export_types: RawExportType[], format: ExportTableFormat = "tsv"): string {
+export function renderReadme(export_types: RawExportType[]): string {
     const has = (t: RawExportType) => export_types.includes(t);
     const parts: string[] = [];
 
     parts.push("# EcoPart raw data export");
     parts.push("");
-    parts.push(`This archive bundles raw data + metadata for the samples you exported. ${tableConventions(format)}`);
+    parts.push(`This archive bundles raw data + metadata for the samples you exported. ${TSV_CONVENTIONS}`);
     parts.push("");
     parts.push("## Contents");
     parts.push("");
@@ -154,8 +149,8 @@ export function renderReadme(export_types: RawExportType[], format: ExportTableF
     parts.push("├── README.md");
     if (has("metadata")) {
         parts.push("├── metadata/");
-        parts.push(`│   ├── projects.${format}`);
-        parts.push(`│   └── samples.${format}`);
+        parts.push("│   ├── projects.tsv");
+        parts.push("│   └── samples.tsv");
     }
     if (has("lpm")) {
         parts.push("├── lpm/<project_id>/<sample_name>/                 UVP5: <sample>_work.zip — UVP6: <sample>_Particule.zip");
@@ -176,13 +171,13 @@ export function renderReadme(export_types: RawExportType[], format: ExportTableF
     parts.push("");
 
     if (has("metadata")) {
-        parts.push(`## \`metadata/projects.${format}\``);
+        parts.push("## `metadata/projects.tsv`");
         parts.push("");
         parts.push("One row per distinct project across the exported samples.");
         parts.push("");
         parts.push(formatTable(PROJECT_COLUMN_DESCRIPTIONS, PROJECT_COLUMNS));
         parts.push("");
-        parts.push(`## \`metadata/samples.${format}\``);
+        parts.push("## `metadata/samples.tsv`");
         parts.push("");
         parts.push("One row per exported sample, ordered by `(ecopart_project_id, ecopart_sample_id)`.");
         parts.push("");
@@ -199,7 +194,7 @@ export function renderReadme(export_types: RawExportType[], format: ExportTableF
         parts.push("");
         parts.push("A sample with no particle artifact on disk is skipped with a warning line in the task log.");
         parts.push("");
-        parts.push("⚠️ The values inside these files are the original acquisition values: they can disagree with `metadata/samples." + format + "` (re-processed latitude/longitude, ISO-normalised dates, corrected acquisition settings), and **the project's descent filter is not applied to them** — the ascent images EcoPart discards when it computes its own histograms are still present here.");
+        parts.push("⚠️ The values inside these files are the original acquisition values: they can disagree with `metadata/samples.tsv` (re-processed latitude/longitude, ISO-normalised dates, corrected acquisition settings), and **the project's descent filter is not applied to them** — the ascent images EcoPart discards when it computes its own histograms are still present here.");
         parts.push("");
     }
 
@@ -215,7 +210,7 @@ export function renderReadme(export_types: RawExportType[], format: ExportTableF
         parts.push("");
         parts.push("Instrument configuration and original acquisition headers: `<sample_name>_meta_conf.zip`, **UVP5 only** (`config/cruise_info.txt`, `config/process_install_config.txt`, `config/uvp5_settings/uvp5_configuration_data.txt`, `meta/uvp5_header_sn*.txt`, plus whatever backup headers the source folder contained under `meta/old/`). The UVP6 keeps its configuration inside `metadata.ini`, shipped with `lpm/`, so a UVP6 sample produces nothing here.");
         parts.push("");
-        parts.push("These are the files the values in `metadata/samples." + format + "` were parsed from — read that table for the values EcoPart actually stored, and these for the untouched originals.");
+        parts.push("These are the files the values in `metadata/samples.tsv` were parsed from — read that table for the values EcoPart actually stored, and these for the untouched originals.");
         parts.push("");
     }
 
