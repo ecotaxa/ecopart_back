@@ -1,4 +1,4 @@
-import { rorNames, rorOrganisation, rorQueryText } from "../../src/infra/ror/ror";
+import { rorNames, rorOrganisation, rorQueryText, rorSearchResults } from "../../src/infra/ror/ror";
 import { isRorId, rorIdFrom } from "../../src/domain/utils/organisation-name";
 
 // Items as the ROR API v2 gives them (from EcoTaxa's QA/py/tests/test_ror_fetcher.py)
@@ -40,6 +40,27 @@ describe("ROR adapter helpers", () => {
         expect(rorQueryText("SCIENCE AND TECHNOLOGY OR NOT")).toBe("SCIENCE and TECHNOLOGY or not");
         expect(rorQueryText("NORTHEASTERN REGIONAL ASSOCIATION")).toBe("NORTHEASTERN REGIONAL ASSOCIATION");
         expect(rorQueryText("St. Mary's College & co")).toBe("St. Mary's College \\& co");
+    });
+
+    test("search results: the exact name first, then the acronym or a name starting with it, then ROR's order : ok", () => {
+        // In ROR's relevance order, as answered for "Institut de la Mer de Villefranche"
+        const items = [
+            item("044jxhp58", "Ifremer"),
+            item("00ss0a232", "AMURE - Centre de droit et d'économie de la mer"),
+            item("01old0000", "Old Institut de la Mer", [], [], "withdrawn"),
+            item("05jpad840", "Institut de la Mer de Villefranche", [], ["IMEV"]),
+            item("027akq961", "Institut de la Main"),
+            item("0imevst12", "Institut de la Mer de Villefranche-sur-Mer, Station"),
+        ];
+        expect(rorSearchResults(items, "  institut de la mer  de villefranche ").map(organisation => organisation.ror_id))
+            .toEqual(["05jpad840", "0imevst12", "044jxhp58", "00ss0a232", "027akq961"]);
+        // An acronym typed: that organisation first, the others keep ROR's order
+        expect(rorSearchResults(items, "imev").map(organisation => organisation.ror_id))
+            .toEqual(["05jpad840", "044jxhp58", "00ss0a232", "027akq961", "0imevst12"]);
+        // A label (not only the display name) counts as the exact name
+        expect(rorSearchResults([item("011dv8m48", "University of Gdańsk"), item("02en5vm52", "Sorbonne Université", ["Sorbonne University"])], "Sorbonne University")[0].ror_id)
+            .toBe("02en5vm52");
+        expect(rorSearchResults([], "anything")).toEqual([]);
     });
 
     test("an active item becomes an organisation, a withdrawn or incomplete one is dropped : ok", () => {

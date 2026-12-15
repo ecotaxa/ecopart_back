@@ -170,7 +170,7 @@ export default function OrganisationRouter(
      *     summary: Search organisations in ROR
      *     description: |
      *       Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search
-     *       on names, acronyms and aliases; its first 20 matches, sorted by name), or the one with the ROR id
+     *       on names, acronyms and aliases; its first 20 matches, the exact name first), or the one with the ROR id
      *       (or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.
      *     tags: [Organisations]
      *     security:
