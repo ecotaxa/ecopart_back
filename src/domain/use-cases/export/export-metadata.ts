@@ -133,7 +133,7 @@ export const SAMPLE_COLUMNS: TableColumn[] = [
 ];
 
 // The descent-filter pass reads one file per sample and takes most of the metadata step: the task
-// progress goes from `from` to `to` while it runs, under the step's `label` ("Step 1/2 metadata").
+// progress goes from `from` to `to` while it runs, under the step's `label` ("Step 2/3 metadata").
 export interface MetadataProgress {
     from: number;
     to: number;

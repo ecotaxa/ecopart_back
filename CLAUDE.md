@@ -415,6 +415,10 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   (`npm run migrate:up` with `.env` pointing at the copy).
 - `RecoverInterruptedTasks` deletes what an interrupted task left: a task that writes final files
   under their final name loses them at the next restart. Write `.partial`/`.tmp` then rename.
+- A route that starts a task answers before any file is read per sample: such a check is the first
+  step of the task (the binned export once looked for the pivot of every UVP5 sample before
+  answering, minutes of silence on a large Explore selection). What the database tells is still
+  checked before the task, so that the refusal is an HTTP status.
 - Rate limit counters and Explore caches are in memory: a restart resets them, and the API must
   stay a single process.
 - Import `remote/` symlinks are followed wherever they point (deliberate): only admins may create

@@ -235,24 +235,24 @@ describe("ExportBinnedData", () => {
             given([
                 sample({ sample_name: "no_aa", instrument_settings_aa: null as any }),
                 sample({ sample_id: 8, sample_name: "no_volume", instrument_settings_image_volume_l: 0 }),
+                sample({ sample_id: 9, sample_name: "calibrated" }),
             ], [project()]);
 
-            await expect(useCase.execute(current_user, { sample_ids: [7, 8] }))
+            await expect(useCase.execute(current_user, { sample_ids: [7, 8, 9] }))
                 .rejects.toThrow("Sample(s) without calibration: no_aa (aa), no_volume (image volume)");
             expect(mockTaskRepository.createTask).toBeCalledTimes(0);
+            // Only the pivot of an uncalibrated UVP5 sample is looked for before the task: without it, the sample is left out instead.
+            expect(mockSampleRepository.getPivotConverterVersion).toBeCalledTimes(2);
+            expect(mockSampleRepository.getPivotConverterVersion).not.toHaveBeenCalledWith(1, "calibrated");
         });
 
-        test("a UVP5 sample needs its pivot, a UVP6 sample is read from its own file", async () => {
-            jest.spyOn(mockSampleRepository, "getPivotConverterVersion").mockResolvedValue(null);
-            given([sample()], [project()]);
+        test("the task is answered without opening the pivot of any calibrated sample : ok, whatever the size of the selection", async () => {
+            const samples = Array.from({ length: 250 }, (_unused, i) => sample({ sample_id: 100 + i, sample_name: `profile_${i}` }));
+            given(samples, [project()]);
 
-            // Refused only when no sample remains once those without pivot are left out.
-            await expect(exportOf()).rejects.toThrow(`Sample(s) without pivot: ${sampleModel_1.sample_name}. Run the pivot regeneration of their project.`);
-            expect(mockTaskRepository.createTask).toBeCalledTimes(0);
+            await expect(useCase.execute(current_user, { sample_ids: samples.map((s) => s.sample_id) })).resolves.toMatchObject({ task_id: TASK_ID });
 
-            given([sample({ instrument_settings_aa: 0.0023, instrument_settings_exp: 1.136 })], [project({ instrument_model: "UVP6LP" })]);
-            jest.spyOn(mockSampleRepository, "getPivotConverterVersion").mockClear();
-            await expect(exportOf()).resolves.toBeDefined();
+            expect(mockTaskRepository.createTask).toBeCalledTimes(1);
             expect(mockSampleRepository.getPivotConverterVersion).toBeCalledTimes(0);
         });
 
@@ -434,18 +434,66 @@ describe("ExportBinnedData", () => {
             });
         });
 
-        test("a UVP5 sample without pivot is left out of the export and named in a WARNING of the task log", async () => {
+        test.each([
+            ["calibrated", {}],
+            // Left out anyway: its missing calibration does not make the request fail.
+            ["without calibration either", { instrument_settings_aa: 0 }],
+        ])("a UVP5 sample without pivot, %s, is left out of the export and named in a WARNING of the task log", async (_label, settings) => {
             jest.spyOn(mockSampleRepository, "getPivotConverterVersion").mockImplementation(((_project_id: number, sample_name: string) =>
                 Promise.resolve(sample_name === "no_pivot" ? null : "2")) as any);
-            // Without calibration too: left out anyway, it does not make the request fail.
-            given([sample(), sample({ sample_id: 8, sample_name: "no_pivot", instrument_settings_aa: 0 })], [project()]);
+            given([sample(), sample({ sample_id: 8, sample_name: "no_pivot", ...settings })], [project()]);
 
             await useCase.execute(current_user, { sample_ids: [7, 8] });
 
             expect(await task_finished).toMatchObject({ outcome: "finished" });
+            expect(log_messages).toContain("Request: 2 sample(s) from 1 project(s), bin_mode auto, depth bins of 5 m, time bins of 1 h, particle table format tsv");
+            expect(log_messages).toContain("Particles: 2 UVP5 sample(s) checked, 1 without their particle file in the UVP6 format");
             expect(log_messages).toContain("Particles: WARNING 1 UVP5 sample(s) left out of this export because their particle file in the UVP6 format was never built: no_pivot. Run the pivot regeneration of their project, then export them again.");
             expect(mockSampleRepository.readPivotImages).toBeCalledTimes(1);
             expect(mockSampleRepository.readPivotImages).toHaveBeenCalledWith(1, sampleModel_1.sample_name, "UVP5HD");
+            // The sample left out is in no table of the archive.
+            expect(parseTsv((await zipEntries(zip_path()))["metadata/samples.tsv"])).toHaveLength(1);
+        });
+
+        test("no UVP5 sample has its pivot : ko, the task fails telling to regenerate the pivots and writes nothing", async () => {
+            jest.spyOn(mockSampleRepository, "getPivotConverterVersion").mockResolvedValue(null);
+            given([sample(), sample({ sample_id: 8, sample_name: "perle3_002" })], [project()]);
+
+            // The route has answered with the task: the pivots are looked for by its first step.
+            await expect(exportOf({ sample_ids: [7, 8] })).resolves.toMatchObject({ task_id: TASK_ID });
+
+            const outcome = await task_finished;
+            expect(outcome.outcome).toBe("failed");
+            expect((outcome.detail as Error).message).toBe(`Sample(s) without pivot: ${sampleModel_1.sample_name}, perle3_002. Run the pivot regeneration of their project.`);
+            expect(mockSampleRepository.readPivotImages).toBeCalledTimes(0);
+            expect(fs.existsSync(path.join(task_folder(), "binned_export"))).toBe(false);
+        });
+
+        test("the pivot check of step 1 reports its progress and stops on a cancellation : ok, nothing was written yet", async () => {
+            const samples = Array.from({ length: 250 }, (_unused, i) => sample({ sample_id: 100 + i, sample_name: `profile_${i}` }));
+            given(samples, [project()]);
+            const cancelled = new Error(TASK_CANCELLED_MESSAGE);
+            // Looked for every 100 samples: the third look, at the sample 201, is the one that stops.
+            jest.spyOn(mockTaskRepository, "throwIfCancelled").mockResolvedValueOnce().mockResolvedValueOnce().mockRejectedValue(cancelled);
+
+            await useCase.execute(current_user, { sample_ids: samples.map((s) => s.sample_id) });
+
+            expect(await task_finished).toEqual({ outcome: "failed", detail: cancelled });
+            expect(progress_messages).toEqual(["Step 1/3 particle files: UVP5 sample 1/250 (profile_0)", "Step 1/3 particle files: UVP5 sample 101/250 (profile_100)"]);
+            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 2, "Step 1/3 particle files: UVP5 sample 101/250 (profile_100)");
+            expect(mockSampleRepository.getPivotConverterVersion).toBeCalledTimes(200);
+            expect(fs.existsSync(task_folder())).toBe(false);
+        });
+
+        test("a UVP6 sample is read from its own file : ok, no pivot is looked for", async () => {
+            given([sample({ instrument_settings_aa: 0.0023, instrument_settings_exp: 1.136, instrument_settings_particule_minimum_area_pixels: undefined })], [project({ instrument_model: "UVP6LP" })]);
+
+            await exportOf();
+
+            expect(await task_finished).toMatchObject({ outcome: "finished" });
+            expect(mockSampleRepository.getPivotConverterVersion).toBeCalledTimes(0);
+            expect(log_messages.some((message) => message.includes("UVP5 sample(s) checked"))).toBe(false);
+            expect(mockSampleRepository.readPivotImages).toHaveBeenCalledWith(1, sampleModel_1.sample_name, "UVP6LP");
         });
 
         test("time bins are aligned on midnight UTC, whatever the time of the first image", async () => {
@@ -525,9 +573,9 @@ describe("ExportBinnedData", () => {
 
             expect(await task_finished).toMatchObject({ outcome: "finished" });
             expect(mockSampleRepository.getPerImageRecords).toHaveBeenCalledWith(1, "perle3_002", "UVP5HD", { spectrum: false });
-            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 5, `Step 1/2 metadata: descent filter of sample 1/2 (${sample().sample_name})`);
-            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 10, "Step 1/2 metadata: descent filter of sample 2/2 (perle3_002)");
-            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 15, "Step 1/2 metadata: done");
+            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 5, `Step 2/3 metadata: descent filter of sample 1/2 (${sample().sample_name})`);
+            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 10, "Step 2/3 metadata: descent filter of sample 2/2 (perle3_002)");
+            expect(mockTaskRepository.updateTaskProgress).toHaveBeenCalledWith({ task_id: TASK_ID }, 15, "Step 2/3 metadata: done");
         });
 
         test("UVP5 and UVP6 samples share one table: the union of their classes, NA where a sample cannot see one", async () => {

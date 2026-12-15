@@ -193,11 +193,13 @@ export default function ExportRouter(
      *       3. **Visual QC gate** — same rule as `/exports/archive`: every sample must be `VALIDATED`, unless
      *          `skip_not_validated=true` drops the others (listed in the task log).
      *       4. **Checks** — every sample must come from a UVP5 or UVP6 project and carry its calibration (`aa`, `exp`,
-     *          image volume); all the faulty samples are named at once (`409`). A UVP5 sample without its UVP6-format
-     *          pivot is left out and named in a WARNING line of the task log (`409` only when no sample remains).
+     *          image volume); all the faulty samples are named at once (`409`).
      *       5. **Task** — an `EXPORT` task is created and returned immediately, not tied to a `task_project_id`.
-     *       6. **Background build** — the bins are computed on the fly from each sample's UVP6-format particle file
-     *          (the pivot built at import for a UVP5, the imported `particules.csv` for a UVP6), sample by sample.
+     *       6. **Background build** — the task first looks for the UVP6-format pivot of every UVP5 sample: a sample
+     *          without it is left out and named in a WARNING line of the task log, and the task fails when no sample
+     *          remains (its `task_error` names them). The bins are then computed on the fly from each sample's
+     *          UVP6-format particle file (the pivot built at import for a UVP5, the imported `particules.csv` for a
+     *          UVP6), sample by sample.
      *
      *       ### Bins
      *       - `bin_mode`: `auto` (default) bins depth profiles by depth and time series by time; `depth` or `time`
@@ -306,8 +308,7 @@ export default function ExportRouter(
      *       409:
      *         description: >
      *           A sample is not VALIDATED, comes from an instrument the binned export does not support, or lacks its
-     *           calibration; or no sample remains once the UVP5 samples without pivot are left out. The message names
-     *           every sample at fault.
+     *           calibration. The message names every sample at fault.
      *       422:
      *         description: Validation error.
      *       500:
@@ -332,7 +333,7 @@ export default function ExportRouter(
             if (msg === "User cannot be used") res.status(403).send({ errors: [msg] })
             else if (msg.startsWith("Logged user cannot export binned data")) res.status(403).send({ errors: [msg] })
             else if (msg === "Cannot find project" || msg === "No samples found" || msg.startsWith("Sample(s) not found")) res.status(404).send({ errors: [msg] })
-            else if (msg.startsWith("Sample(s) not validated") || msg.startsWith("Sample(s) without calibration") || msg.startsWith("Sample(s) without pivot") || msg.startsWith("Instrument not supported by the binned export")) res.status(409).send({ errors: [msg] })
+            else if (msg.startsWith("Sample(s) not validated") || msg.startsWith("Sample(s) without calibration") || msg.startsWith("Instrument not supported by the binned export")) res.status(409).send({ errors: [msg] })
             else if (msg.startsWith("sample_ids must") || msg.startsWith("bin_mode must") || msg.startsWith("bin_size_m must") || msg.startsWith("bin_size_h must") || msg.startsWith("format must") || msg.startsWith("size_classes must")) res.status(422).send({ errors: [msg] })
             else if (msg === "Cannot find task" || msg === "Task not found") res.status(404).send({ errors: [msg] })
             // The seeded lookup row is missing: a server problem, nothing the caller can fix
