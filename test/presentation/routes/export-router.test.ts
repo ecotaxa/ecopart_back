@@ -325,7 +325,6 @@ describe("ExportRouter — POST /exports/binned", () => {
             ["Cannot find task", 404],
             ["Sample(s) not validated: omer2_1", 409],
             ["Sample(s) without calibration: omer2_1 (aa)", 409],
-            ["Sample(s) without pivot: s1c1. Run the pivot regeneration of their project.", 409],
             ["Instrument not supported by the binned export: lisst_1 (LISST)", 409],
             ["bin_size_m must be between 1 and 100", 422],
             ["format must be one of: tsv, parquet", 422],

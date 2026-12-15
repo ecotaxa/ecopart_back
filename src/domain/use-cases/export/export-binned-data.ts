@@ -31,6 +31,8 @@ import { fileSizeLabel, logExportedProjects, relativePath } from "./export-log";
 const BIN_MODES: BinnedExportBinMode[] = ["auto", "depth", "time"];
 // The particle table is appended this many rows at a time, so a long sample never sits whole in memory.
 const ROWS_PER_WRITE = 1000;
+// The pivot check of step 1 reports its progress, and looks for a cancellation, every so many samples.
+const PIVOT_CHECKS_PER_REPORT = 100;
 
 interface BinnedExportPlan {
     sample_ids: number[];
@@ -96,23 +98,20 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
             throw new Error(`Sample(s) not validated: ${not_validated.map(s => s.sample_name).join(", ")}`);
         }
 
-        // A sample that cannot be binned is reported before any task exists, all of them at once. A
-        // UVP5 sample without pivot is only left out (decided on 4 November 2026), unless none remains.
-        const without_pivot = await this.ensureSamplesCanBeBinned(validated_samples, projects_by_id);
-        const samples = validated_samples.filter(s => !without_pivot.has(s.sample_id));
-        if (samples.length === 0) {
-            throw new Error(`Sample(s) without pivot: ${validated_samples.map(s => s.sample_name).join(", ")}. Run the pivot regeneration of their project.`);
-        }
-        const skipped_without_pivot = validated_samples.filter(s => without_pivot.has(s.sample_id)).map(s => s.sample_name);
-        const exported_projects = new Map(samples.map(s => [s.project_id, projects_by_id.get(s.project_id) as ProjectResponseModel]));
+        // A sample that cannot be binned whatever its files hold is reported before any task exists, all
+        // of them at once. The pivot of the UVP5 samples is looked for by the task (step 1), not here:
+        // one file to open per sample kept the route silent for minutes on a large selection.
+        const known_without_pivot = await this.ensureSamplesCanBeBinned(validated_samples, projects_by_id);
+        const requested_projects = new Map(validated_samples.map(s => [s.project_id, projects_by_id.get(s.project_id) as ProjectResponseModel]));
 
         const task_id = await this.taskRepository.createTask({
             task_type: TaskType.Export,
             task_status: TasksStatus.Pending,
             task_owner_id: current_user.user_id,
             // Cross-project export: keep task_project_id unset.
-            // project_ids: the projects in the archive, read back by GET /tasks/:id.
-            task_params: { sample_ids: plan.sample_ids, project_ids: Array.from(exported_projects.keys()), bin_mode: plan.bin_mode, bin_size_m: plan.depth_step_m, bin_size_h: plan.time_step_h, skip_not_validated, format: plan.format, black_blocks: plan.black_blocks, size_classes: plan.size_classes },
+            // project_ids: the projects of the samples to export, read back by GET /tasks/:id. One whose
+            // samples are all left out by step 1, for lack of a pivot, stays listed.
+            task_params: { sample_ids: plan.sample_ids, project_ids: Array.from(requested_projects.keys()), bin_mode: plan.bin_mode, bin_size_m: plan.depth_step_m, bin_size_h: plan.time_step_h, skip_not_validated, format: plan.format, black_blocks: plan.black_blocks, size_classes: plan.size_classes },
         } as PublicTaskRequestCreationModel);
 
         const task = await this.taskRepository.getOneTask({ task_id });
@@ -121,7 +120,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
         // Fire-and-forget: the route returns the task immediately and the frontend polls. runExport
         // records its own failures; only a failure to record one (the task deleted meanwhile, the
         // database unavailable) reaches this catch, which keeps it from stopping the server.
-        this.runExport(task, samples, exported_projects, plan, export_started_at, skipped_not_validated, skipped_without_pivot)
+        this.runExport(task, validated_samples, requested_projects, plan, export_started_at, skipped_not_validated, known_without_pivot)
             .catch((error) => console.log(new Date().toISOString(), `Binned export task ${task.task_id} could not record its outcome`, error));
 
         return this.taskRepository.toPublicTask(task);
@@ -170,7 +169,10 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
         throw new Error(`Logged user cannot export binned data from project ${project.project_id}`);
     }
 
-    // Throws for a sample that cannot be binned; returns the UVP5 samples without pivot.
+    // Throws for the samples of an instrument the export does not support and for those without
+    // calibration: what the database tells, so that the route answers at once. A UVP5 sample without
+    // pivot is left out whatever its calibration, so the pivot of the uncalibrated UVP5 samples, the
+    // only ones it changes the answer for, is looked for here: those without it are returned.
     private async ensureSamplesCanBeBinned(samples: PublicSampleModel[], projects_by_id: Map<number, ProjectResponseModel>): Promise<Set<number>> {
         const unsupported: string[] = [];
         const uncalibrated: string[] = [];
@@ -181,21 +183,58 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
                 unsupported.push(`${sample.sample_name} (${instrument_model})`);
                 continue;
             }
-            // Left out anyway: its calibration does not matter.
-            if (instrument_model.startsWith("UVP5") && await this.sampleRepository.getPivotConverterVersion(sample.project_id, sample.sample_name) === null) {
-                without_pivot.add(sample.sample_id);
-                continue;
-            }
             const missing_settings = [
                 ...(sample.instrument_settings_aa > 0 ? [] : ["aa"]),
                 ...(sample.instrument_settings_exp > 0 ? [] : ["exp"]),
                 ...(sample.instrument_settings_image_volume_l > 0 ? [] : ["image volume"]),
             ];
-            if (missing_settings.length > 0) uncalibrated.push(`${sample.sample_name} (${missing_settings.join(", ")})`);
+            if (missing_settings.length === 0) continue;
+            if (instrument_model.startsWith("UVP5") && await this.hasNoPivot(sample)) without_pivot.add(sample.sample_id);
+            else uncalibrated.push(`${sample.sample_name} (${missing_settings.join(", ")})`);
         }
         if (unsupported.length > 0) throw new Error(`Instrument not supported by the binned export: ${unsupported.join(", ")}`);
         if (uncalibrated.length > 0) throw new Error(`Sample(s) without calibration: ${uncalibrated.join(", ")}`);
         return without_pivot;
+    }
+
+    private async hasNoPivot(sample: PublicSampleModel): Promise<boolean> {
+        return await this.sampleRepository.getPivotConverterVersion(sample.project_id, sample.sample_name) === null;
+    }
+
+    // Step 1: a UVP5 sample is binned from its pivot. Those without it are left out and named in a
+    // WARNING (decided on 4 November 2026); the export fails when none remains. Nothing is written
+    // yet, so a cancellation only has to stop here.
+    private async samplesWithParticleFile(
+        task: TaskResponseModel,
+        requested: PublicSampleModel[],
+        projects_by_id: Map<number, ProjectResponseModel>,
+        known_without_pivot: Set<number>,
+        log: TaskLogger,
+    ): Promise<PublicSampleModel[]> {
+        const task_id = task.task_id;
+        const uvp5 = requested.filter(s => (projects_by_id.get(s.project_id) as ProjectResponseModel).instrument_model.startsWith("UVP5"));
+        const to_check = uvp5.filter(s => !known_without_pivot.has(s.sample_id));
+        const without_pivot = new Set(known_without_pivot);
+        for (const [i, sample] of to_check.entries()) {
+            if (i % PIVOT_CHECKS_PER_REPORT === 0) {
+                await this.taskRepository.throwIfCancelled(task_id);
+                await this.taskRepository.updateTaskProgress({ task_id }, Math.round((i / to_check.length) * 5), `Step 1/3 particle files: UVP5 sample ${i + 1}/${to_check.length} (${sample.sample_name})`);
+            }
+            if (await this.hasNoPivot(sample)) without_pivot.add(sample.sample_id);
+        }
+
+        const samples = requested.filter(s => !without_pivot.has(s.sample_id));
+        if (samples.length === 0) {
+            throw new Error(`Sample(s) without pivot: ${requested.map(s => s.sample_name).join(", ")}. Run the pivot regeneration of their project.`);
+        }
+        if (uvp5.length > 0) {
+            await log(`Particles: ${uvp5.length} UVP5 sample(s) checked, ${without_pivot.size} without their particle file in the UVP6 format`);
+        }
+        if (without_pivot.size > 0) {
+            const names = requested.filter(s => without_pivot.has(s.sample_id)).map(s => s.sample_name);
+            await log(`Particles: WARNING ${names.length} UVP5 sample(s) left out of this export because their particle file in the UVP6 format was never built: ${names.join(", ")}. Run the pivot regeneration of their project, then export them again.`);
+        }
+        return samples;
     }
 
     private axisOf(sample: PublicSampleModel, bin_mode: BinnedExportBinMode): BinAxis {
@@ -224,12 +263,12 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
 
     private async runExport(
         task: TaskResponseModel,
-        samples: PublicSampleModel[],
-        projects_by_id: Map<number, ProjectResponseModel>,
+        requested: PublicSampleModel[],
+        requested_projects: Map<number, ProjectResponseModel>,
         plan: BinnedExportPlan,
         export_started_at: Date,
         skipped_not_validated: string[],
-        skipped_without_pivot: string[],
+        known_without_pivot: Set<number>,
     ): Promise<void> {
         const task_id = task.task_id;
         const log: TaskLogger = (message) => this.taskRepository.logMessage(task.task_log_file_path, message);
@@ -245,14 +284,14 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
 
         try {
             await this.taskRepository.startTask({ task_id });
-            await log(`Request: ${samples.length} sample(s) from ${projects_by_id.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, particle table format ${plan.format}${plan.size_classes === "reduced" ? ", reduced size classes" : ""}${plan.black_blocks ? ", with the black image blocks" : ""}`);
-            await logExportedProjects(log, samples, projects_by_id);
+            await log(`Request: ${requested.length} sample(s) from ${requested_projects.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, particle table format ${plan.format}${plan.size_classes === "reduced" ? ", reduced size classes" : ""}${plan.black_blocks ? ", with the black image blocks" : ""}`);
+            await logExportedProjects(log, requested, requested_projects);
             if (skipped_not_validated.length > 0) {
                 await log(`QC: ${skipped_not_validated.length} sample(s) excluded from this export because they are not VALIDATED: ${skipped_not_validated.join(", ")}`);
             }
-            if (skipped_without_pivot.length > 0) {
-                await log(`Particles: WARNING ${skipped_without_pivot.length} UVP5 sample(s) left out of this export because their particle file in the UVP6 format was never built: ${skipped_without_pivot.join(", ")}. Run the pivot regeneration of their project, then export them again.`);
-            }
+
+            const samples = await this.samplesWithParticleFile(task, requested, requested_projects, known_without_pivot, log);
+            const projects_by_id = new Map(samples.map(s => [s.project_id, requested_projects.get(s.project_id) as ProjectResponseModel]));
 
             await fsPromises.mkdir(work_folder, { recursive: true });
             work_folder_created = true;
@@ -263,10 +302,10 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
             const class_indexes = exportedSizeClasses(samples.map(s => sampleVisibleSizeClasses(settings_by_id.get(s.sample_id) as BinnedSampleSettings)), plan.size_classes);
 
             await this.taskRepository.throwIfCancelled(task_id);
-            await this.taskRepository.updateTaskProgress({ task_id }, 5, "Step 1/2 metadata: start");
+            await this.taskRepository.updateTaskProgress({ task_id }, 5, "Step 2/3 metadata: start");
             await this.metadataWriter.write(task, path.join(work_folder, "metadata"), samples, projects_by_id, export_started_at, false,
-                { from: 5, to: 15, label: "Step 1/2 metadata" });
-            await this.taskRepository.updateTaskProgress({ task_id }, 15, "Step 1/2 metadata: done");
+                { from: 5, to: 15, label: "Step 2/3 metadata" });
+            await this.taskRepository.updateTaskProgress({ task_id }, 15, "Step 2/3 metadata: done");
 
             if (class_indexes.length > 0) {
                 await log(`Particles: ${class_indexes.length} ${plan.size_classes === "reduced" ? "reduced " : ""}size class(es) exported, from ${exportedClassSuffix(class_indexes[0], plan.size_classes)} to ${exportedClassSuffix(class_indexes[class_indexes.length - 1], plan.size_classes)}`);
@@ -296,7 +335,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
                 particle_rows += binned.bins.length;
 
                 const summary = `${sample.sample_name}: ${binned.bins.length} ${axis} bin(s) of ${step} ${axis === "depth" ? "m" : "h"} from ${binned.used_images} image(s) used`;
-                await this.taskRepository.updateTaskProgress({ task_id }, 15 + Math.round(((i + 1) / samples.length) * 75), `Step 2/2 particles: ${summary}`);
+                await this.taskRepository.updateTaskProgress({ task_id }, 15 + Math.round(((i + 1) / samples.length) * 75), `Step 3/3 particles: ${summary}`);
                 await log(this.describeBinnedSample(sample, plan.bin_mode, binned));
                 if (binned.bins.length === 0) {
                     const position = axis === "depth" ? "pressure" : "readable time";
