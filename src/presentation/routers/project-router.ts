@@ -1578,9 +1578,13 @@ export default function ProjectRouter(
      *          `ctd_imported_file_name`, `ctd_importator_user_id`, `ctd_import_task_id` (the id of this task) and
      *          `ctd_description`. `ctd_description` lists the custom (non-standard) columns of the file header,
      *          numbered in file order, one `NN=<column title>` per line (e.g. `01=pH`), or is null when every column
-     *          is standard. `ctd_latitude`/`ctd_longitude` are the first data row whose `LAT` and `LON` columns
-     *          (case-insensitive; also `latitude`, `lon`, `long`, `longitude`) are both valid decimal degrees, i.e. the
-     *          start position of the cast; null when the file has no such columns or rows (the UVP5 CTD files have none).
+     *          is standard. `ctd_latitude`/`ctd_longitude` are the first data row whose position columns are both
+     *          valid, i.e. the start position of the cast. The position columns are `LAT` and `LON` (case-insensitive;
+     *          also `latitude`, `long`, `longitude`; a unit in parentheses or brackets may follow the name, as in
+     *          `LATITUDE (degree north)` or `Latitude [deg]`), in decimal degrees. A file without them may hold
+     *          `NAV_LATITUDE` and `NAV_LONGITUDE` (SeaExplorer glider files), written in degrees and minutes
+     *          `ddmm.mmm` (`5047.593` is 50°47.593' North) and converted to decimal degrees. Null when the file
+     *          has no such columns or rows (most UVP5 CTD files have none).
      *     tags: [CTD Samples]
      *     security:
      *       - cookieAccessToken: []

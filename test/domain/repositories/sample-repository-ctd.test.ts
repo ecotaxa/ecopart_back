@@ -43,6 +43,47 @@ describe("readCTDCoordinates", () => {
         expect(repo.readCTDCoordinates(content)).toEqual({ latitude: -45.5, longitude: 170.25 });
     });
 
+    test("accepts a unit after the column name, in parentheses or brackets (Argo float files)", () => {
+        const content = "pressure [db]\tLATITUDE (degree north)\tLONGITUDE (degree east)\n10\t66.9999505\t-1.8988165\n";
+        expect(repo.readCTDCoordinates(content)).toEqual({ latitude: 66.9999505, longitude: -1.8988165 });
+
+        const bracketed = "pressure [db]\tLat [deg]\tLon [deg]\n10\t-12.5\t45.25\n";
+        expect(repo.readCTDCoordinates(bracketed)).toEqual({ latitude: -12.5, longitude: 45.25 });
+    });
+
+    test("does not take a longer name for a position column", () => {
+        const content = "pressure [db]\tlatitude error (deg)\tlongitude error (deg)\n10\t0.1\t0.1\n";
+
+        expect(repo.readCTDCoordinates(content)).toBeNull();
+    });
+
+    test("reads NAV_LATITUDE and NAV_LONGITUDE as degrees and minutes (SeaExplorer glider files)", () => {
+        // 5047.593 is 50°47.593' North, -1930.505 is 19°30.505' West
+        const content = "NAV_DEPTH\tNAV_LATITUDE\tNAV_LONGITUDE\tLEGATO_TEMPERATURE\r\n0.2\tNaN\tNaN\t14.1\r\n0.4\t5047.593\t-1930.505\t14.0\r\n";
+        expect(repo.readCTDCoordinates(content)).toEqual({ latitude: 50.793217, longitude: -19.508417 });
+
+        // Less than one degree from the equator and from Greenwich: the sign is the one of the value
+        const near_zero = "nav_latitude\tnav_longitude\n-30.000\t15.000\n";
+        expect(repo.readCTDCoordinates(near_zero)).toEqual({ latitude: -0.5, longitude: 0.25 });
+    });
+
+    test("in degrees and minutes, skips a row whose minutes reach 60 or whose position is out of range", () => {
+        const content = "NAV_LATITUDE\tNAV_LONGITUDE\n5075.000\t-1930.505\n9100.000\t-1930.505\n5047.593\t-18100.000\n4500.000\t-1830.000\n";
+
+        expect(repo.readCTDCoordinates(content)).toEqual({ latitude: 45, longitude: -18.5 });
+    });
+
+    test("prefers the decimal degrees columns when the file has both, and needs the two NAV columns", () => {
+        const both = "NAV_LATITUDE\tNAV_LONGITUDE\tlat\tlon\n5047.593\t-1930.505\t50.8\t-19.5\n";
+        expect(repo.readCTDCoordinates(both)).toEqual({ latitude: 50.8, longitude: -19.5 });
+
+        // A lone decimal column is not a position: the NAV pair is read
+        const lone_decimal = "lat\tNAV_LATITUDE\tNAV_LONGITUDE\n50.8\t5047.593\t-1930.505\n";
+        expect(repo.readCTDCoordinates(lone_decimal)).toEqual({ latitude: 50.793217, longitude: -19.508417 });
+
+        expect(repo.readCTDCoordinates("NAV_LATITUDE\tNAV_DEPTH\n5047.593\t2\n")).toBeNull();
+    });
+
     test("ignores out-of-range values", () => {
         const content = "lat\tlon\n95\t10\n45\t200\n45\t10\n";
 
