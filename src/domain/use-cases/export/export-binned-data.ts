@@ -245,7 +245,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
 
         try {
             await this.taskRepository.startTask({ task_id });
-            await log(`Request: ${samples.length} sample(s) from ${projects_by_id.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, format ${plan.format}${plan.size_classes === "reduced" ? ", reduced size classes" : ""}${plan.black_blocks ? ", with the black image blocks" : ""}`);
+            await log(`Request: ${samples.length} sample(s) from ${projects_by_id.size} project(s), bin_mode ${plan.bin_mode}, depth bins of ${plan.depth_step_m} m, time bins of ${plan.time_step_h} h, particle table format ${plan.format}${plan.size_classes === "reduced" ? ", reduced size classes" : ""}${plan.black_blocks ? ", with the black image blocks" : ""}`);
             await logExportedProjects(log, samples, projects_by_id);
             if (skipped_not_validated.length > 0) {
                 await log(`QC: ${skipped_not_validated.length} sample(s) excluded from this export because they are not VALIDATED: ${skipped_not_validated.join(", ")}`);
@@ -264,7 +264,7 @@ export class ExportBinnedData implements ExportBinnedDataUseCase {
 
             await this.taskRepository.throwIfCancelled(task_id);
             await this.taskRepository.updateTaskProgress({ task_id }, 5, "Step 1/2 metadata: start");
-            await this.metadataWriter.write(task, path.join(work_folder, "metadata"), samples, projects_by_id, export_started_at, false, plan.format,
+            await this.metadataWriter.write(task, path.join(work_folder, "metadata"), samples, projects_by_id, export_started_at, false,
                 { from: 5, to: 15, label: "Step 1/2 metadata" });
             await this.taskRepository.updateTaskProgress({ task_id }, 15, "Step 1/2 metadata: done");
 

@@ -233,7 +233,9 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   `POST /tasks/:task_id/relaunch_without_failed_samples` can relaunch the others.
 - **Exports**: binned (`POST /exports/binned`, task type `EXPORT`), archive recovery
   (`POST /exports/archive`, named `/exports/raw` until December 2026, task type still `EXPORT_RAW`),
-  project backup (`BACKUP`, `EXPORT_BACKUP`); `format` tsv or parquet for generated tables. The
+  project backup (`BACKUP`, `EXPORT_BACKUP`). `format` tsv or parquet exists on the binned export
+  only and only concerns its `particles` table: `metadata/projects.tsv` and `metadata/samples.tsv`
+  are always TSV, in every export, and the archive route refuses a `format` (422). The
   archive returns the files as they were imported: metadata edited in EcoPart is not
   propagated into them (decision deferred). Exported tables give `aa` in µm²/px and the pixel
   size in µm (`instrument_settings_pixel_size_um`), the units of the UVP6 `metadata.ini`, for

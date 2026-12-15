@@ -44,11 +44,12 @@ export default function ExportRouter(
      *          are **skipped with a warning line in the task log**, not failed.
      *
      *       ### Archive contents per export type
-     *       - `metadata` → `metadata/projects.<format>` (one row per distinct project) + `metadata/samples.<format>`
-     *         (one row per sample, ordered by `(ecopart_project_id, ecopart_sample_id)`), in the `format` requested:
-     *         `tsv` (default; tab-separated UTF-8, one header row, cells sanitised of tabs/CR/LF, booleans as
-     *         `true`/`false`, timestamps ISO 8601 UTC) or `parquet` (typed columns, null for a missing value,
-     *         Snappy compression). The other export types copy files as imported, whatever the format.
+     *       - `metadata` → `metadata/projects.tsv` (one row per distinct project) + `metadata/samples.tsv`
+     *         (one row per sample, ordered by `(ecopart_project_id, ecopart_sample_id)`). Always TSV: tab-separated
+     *         UTF-8, one header row, cells sanitised of tabs/CR/LF, booleans as `true`/`false`, timestamps ISO 8601
+     *         UTC, an empty cell for a missing value. The route has no `format` parameter (it had one until
+     *         December 2026, for these two tables): a request that sends one is refused with `422`. The other
+     *         export types copy files as imported.
      *       - `lpm` → `lpm/<project_id>/<sample_name>/…` the per-sample **particle data**, copied exactly as
      *         imported: UVP5 → `<sample>_work.zip` (datfile + HDR + bru); UVP6 → `<sample>_Particule.zip`
      *         (`particules.csv` + `metadata.ini`). Nothing else — vignettes and instrument configuration have
@@ -132,13 +133,6 @@ export default function ExportRouter(
      *                   VALIDATED aborts the export with 409. True: those samples are dropped from the archive and
      *                   listed in the task log, and the export proceeds with the validated ones. 409 is still
      *                   returned when no validated sample remains.
-     *               format:
-     *                 type: string
-     *                 enum: [tsv, parquet]
-     *                 default: tsv
-     *                 description: >
-     *                   Format of the tables EcoPart generates (`metadata/projects`, `metadata/samples`). The files
-     *                   copied as imported (lpm, images, instrument_config, ctd, ecotaxa) are not converted.
      *     responses:
      *       200:
      *         description: Task created. Poll the task and download the file once done.
@@ -154,7 +148,7 @@ export default function ExportRouter(
      *           lists the offending sample names. Nothing is exported. With skip_not_validated=true this is only
      *           returned when no validated sample remains at all.
      *       422:
-     *         description: Validation error.
+     *         description: Validation error, including a `format` sent to this route (the metadata tables are always TSV).
      *       500:
      *         description: Internal server error.
      */
@@ -165,7 +159,6 @@ export default function ExportRouter(
                 export_types: req.body.export_types,
                 ecotaxa_exclude_not_living: req.body.ecotaxa_exclude_not_living,
                 skip_not_validated: req.body.skip_not_validated,
-                format: req.body.format,
             });
             res.status(200).send(task)
         } catch (err) {
@@ -175,7 +168,6 @@ export default function ExportRouter(
             else if (msg.startsWith("Logged user cannot export raw data")) res.status(403).send({ errors: [msg] })
             else if (msg === "Cannot find project" || msg === "No samples found" || msg.startsWith("Sample(s) not found")) res.status(404).send({ errors: [msg] })
             else if (msg.startsWith("Sample(s) not validated")) res.status(409).send({ errors: [msg] })
-            else if (msg.startsWith("format must")) res.status(422).send({ errors: [msg] })
             else if (msg === "Cannot find task" || msg === "Task not found") res.status(404).send({ errors: [msg] })
             // The seeded lookup row is missing: a server problem, nothing the caller can fix
             else if (msg === "Task type not found" || msg === "Task status not found") res.status(500).send({ errors: [msg] })
@@ -217,7 +209,8 @@ export default function ExportRouter(
      *       - Every bin between the first and the last image used is written, an empty one with a zero volume.
      *
      *       ### Archive contents
-     *       - `metadata/projects.<format>`, `metadata/samples.<format>` — identical to the raw export's.
+     *       - `metadata/projects.tsv`, `metadata/samples.tsv` — identical to the raw export's, and always TSV,
+     *         whatever the `format` requested.
      *       - `particles.<format>` — one row per bin, depth profiles and time series alike: `subsample_bin_type` (`depth` or
      *         `time`) tells the axis of each row, on which the time and depth columns depend. Columns: 9 context columns, a pixel block (`count_1px`, `count_2px` and the
      *         number of black images `nb_black_images`), then one block per quantity (`concentration_`,
@@ -228,8 +221,8 @@ export default function ExportRouter(
      *         never acquires any). Only the classes visible on
      *         at least one exported sample get columns. `NA` marks a value that does not exist (a class the sample
      *         cannot see, a bin without imaged volume, a mean grey without particle); `0` is a counted zero. With
-     *         `format=parquet` the columns are typed and both `NA` and the empty cell are null, each in its own
-     *         columns (none holds both), as the README states.
+     *         `format=parquet` the columns of this table are typed and both `NA` and the empty cell are null, each
+     *         in its own columns (none holds both), as the README states.
      *       - `README.md` — every column with its type, the conventions and the computation, generated from the
      *         writer's constants.
      *
@@ -277,9 +270,10 @@ export default function ExportRouter(
      *                 enum: [tsv, parquet]
      *                 default: tsv
      *                 description: >
-     *                   Format of the three tables (`metadata/projects`, `metadata/samples`, `particles`): `tsv`
-     *                   (default) or `parquet` (typed columns, Snappy compression, null where the TSV has `NA` or an
-     *                   empty cell; no column holds both, see the README).
+     *                   Format of the `particles` table only: `tsv` (default) or `parquet` (typed columns, Snappy
+     *                   compression, null where the TSV has `NA` or an empty cell; no column holds both, see the
+     *                   README). The two metadata tables are always TSV (`metadata/projects.tsv`,
+     *                   `metadata/samples.tsv`), also with `format=parquet`.
      *               black_blocks:
      *                 type: boolean
      *                 default: false

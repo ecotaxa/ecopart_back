@@ -2,14 +2,14 @@
 // README, the column lists come from the constants the table writer uses.
 
 import { BLACK_SIZE_CLASS_BLOCKS, exportedClassSuffix, PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCK_TYPES, sizeClassBlocks } from "./binned-computation";
-import { formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, tableConventions } from "./readme";
+import { formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, TSV_CONVENTIONS } from "./readme";
 import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 import { TableColumnType } from "./table";
 import { BinnedExportBinMode, BinnedExportSizeClasses } from "../../entities/binned-export";
 import { ExportTableFormat } from "../../entities/export";
 
 export interface BinnedReadmeOptions {
-    format: ExportTableFormat;
+    format: ExportTableFormat;          // of the particle table; the metadata tables are always TSV
     bin_mode: BinnedExportBinMode;
     depth_step_m: number;
     time_step_h: number;
@@ -85,14 +85,20 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
     parts.push("ecopart_export_binned_<task_id>.zip");
     parts.push("├── README.md");
     parts.push("├── metadata/");
-    parts.push(`│   ├── projects.${format}`);
-    parts.push(`│   └── samples.${format}`);
+    parts.push("│   ├── projects.tsv");
+    parts.push("│   └── samples.tsv");
     parts.push(`└── ${particles_file}${" ".repeat(Math.max(1, 21 - particles_file.length))}one row per bin of each sample`);
     parts.push("```");
     parts.push("");
     parts.push("## Conventions");
     parts.push("");
-    parts.push(tableConventions(format));
+    if (format === "parquet") {
+        parts.push(`\`${particles_file}\` is an Apache Parquet file (Snappy compression). Its columns are typed as its table below states: \`string\` (UTF-8 text, kept as stored), \`integer\` (64-bit), \`double\`, \`boolean\` and \`timestamp\` (UTC, millisecond precision). A missing value is a null cell. Read it with \`arrow::read_parquet()\` in R, \`pandas.read_parquet()\` or \`polars.read_parquet()\` in Python, \`read_parquet()\` in DuckDB.`);
+        parts.push("");
+        parts.push(`The two metadata tables are TSV files, whatever the format asked for the particle table. ${TSV_CONVENTIONS}`);
+    } else {
+        parts.push(TSV_CONVENTIONS);
+    }
     parts.push("");
     parts.push(`In \`${particles_file}\`:`);
     parts.push("- `0` is a counted zero;");
@@ -110,7 +116,7 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
         parts.push(`R and pandas read \`NA\` as a missing value by default. In DuckDB, pass it explicitly: \`read_csv('${particles_file}', delim = '\\t', nullstr = ['NA', ''])\`.`);
         parts.push("");
     }
-    parts.push(`The position of a sample is in \`metadata/samples.${format}\` (\`sample_latitude\`, \`sample_longitude\`, and \`ctd_latitude\`, \`ctd_longitude\` when a CTD file was imported). This version gives no position per bin.`);
+    parts.push(`The position of a sample is in \`metadata/samples.tsv\` (\`sample_latitude\`, \`sample_longitude\`, and \`ctd_latitude\`, \`ctd_longitude\` when a CTD file was imported). This version gives no position per bin.`);
     parts.push("");
     parts.push("## How the bins are built");
     parts.push("");
@@ -139,13 +145,13 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
         ...sizeClassBlocks(options.black_blocks === true).map((block): [string, TableColumnType, string, string] => [`${block}_<lower>um_<upper>um`, SIZE_CLASS_BLOCK_TYPES[block], ...BLOCK_DESCRIPTIONS[block]]),
     ]));
     parts.push("");
-    parts.push(`## \`metadata/projects.${format}\``);
+    parts.push("## `metadata/projects.tsv`");
     parts.push("");
     parts.push("One row per distinct project across the exported samples.");
     parts.push("");
     parts.push(formatTable(PROJECT_COLUMN_DESCRIPTIONS, PROJECT_COLUMNS));
     parts.push("");
-    parts.push(`## \`metadata/samples.${format}\``);
+    parts.push("## `metadata/samples.tsv`");
     parts.push("");
     parts.push("One row per exported sample, ordered by `(ecopart_project_id, ecopart_sample_id)`.");
     parts.push("");

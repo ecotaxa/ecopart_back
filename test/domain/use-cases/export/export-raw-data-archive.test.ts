@@ -22,9 +22,7 @@ import { private_projectResponseModel } from "../../../entities/project";
 import { TaskResponseModel_1, toPublicTask } from "../../../entities/task";
 import { TASK_CANCELLED_MESSAGE } from "../../../../src/domain/constants/task";
 import { toPerImageColumns } from "../../../../src/domain/utils/per-image-columns";
-import { aaInUvp6Unit, pixelSizeInUvp6Unit, SAMPLE_COLUMNS } from "../../../../src/domain/use-cases/export/export-metadata";
-import { readParquet } from "../../../helpers/parquet";
-import { zipEntryBuffer } from "../../../helpers/zip";
+import { aaInUvp6Unit, pixelSizeInUvp6Unit } from "../../../../src/domain/use-cases/export/export-metadata";
 
 /*
  * Tests of the *background* half of the use case: the archive `runExport` actually produces.
@@ -239,7 +237,7 @@ describe("ExportRawData — produced archive", () => {
         test("the task log states the request, each table written and the archive", async () => {
             await runExport(samples, ["metadata"], [project({ project_id: 1, project_title: "Perle 3", instrument_model: "UVP5HD" })]);
 
-            expect(log_messages).toContain("Request: 2 sample(s) from 1 project(s), export types metadata, format tsv");
+            expect(log_messages).toContain("Request: 2 sample(s) from 1 project(s), export types metadata");
             expect(log_messages).toContain("Request: project 1 'Perle 3' (UVP5HD): 2 sample(s)");
             expect(log_messages.some(m => /^Metadata: projects\.tsv written, 1 row\(s\), [\d.]+ (B|kB)$/.test(m))).toBe(true);
             expect(log_messages.some(m => /^Metadata: samples\.tsv written, 2 row\(s\), [\d.]+ (B|kB)$/.test(m))).toBe(true);
@@ -291,60 +289,27 @@ describe("ExportRawData — produced archive", () => {
             expect(log_messages).toContain("Cleanup after cancellation : removed the working folder raw_export/ of the task folder");
         });
 
-        test("format=parquet writes both tables as typed Parquet files, documented as such in the README", async () => {
-            const outcome = await runExport(samples, ["metadata"], [project({ project_id: 1 })], { format: "parquet" });
+        test("the metadata tables are TSV, as the README states, and nothing mentions Parquet", async () => {
+            const outcome = await runExport(samples, ["metadata"], [project({ project_id: 1 })]);
 
             expect(outcome).toEqual({ outcome: "finished", detail: `http://localhost:3000/api/tasks/${TASK_ID}/file` });
-            expect((await zipEntries(zip_path())).sort()).toEqual(["README.md", "metadata/projects.parquet", "metadata/samples.parquet"]);
-
-            const samples_table = await readParquet(await zipEntryBuffer(zip_path(), "metadata/samples.parquet"));
-            expect(samples_table.columns.map(c => c.name)).toEqual(SAMPLE_COLUMNS.map(c => c.name));
-            expect(samples_table.rows.map(r => r.ecopart_sample_id)).toEqual([BigInt(3), BigInt(7)]);
-            const row = samples_table.rows[1];
-            expect(row).toMatchObject({
-                ecopart_project_id: BigInt(1),
-                sample_name: sampleModel_1.sample_name,
-                sample_latitude: 42.52702,
-                ecotaxa_sample_imported: false,
-                number_of_black: BigInt(0),
-                ctd_import_utc_date_time: null,
-                sample_type: "depth",
-                instrument_settings_aa: 3000,
-                instrument_settings_pixel_size_um: 92,
-            });
-            expect(row.sample_import_utc_date_time).toEqual(new Date(sampleModel_1.sample_creation_utc_date_time));
-            // The fixture's sampling date is not a readable date: text in a TSV, no value here.
-            expect(row.sampling_utc_date_time).toBeNull();
-
-            const projects_table = await readParquet(await zipEntryBuffer(zip_path(), "metadata/projects.parquet"));
-            expect(projects_table.rows).toHaveLength(1);
-            expect(projects_table.rows[0]).toMatchObject({
-                ecopart_project_id: BigInt(1),
-                project_total_samples: BigInt(10),
-                project_total_samples_exported: BigInt(2),
-                project_enable_descent_filter: true,
-                project_override_depth_offset: 1,
-                project_managers: "John Smith <john@example.org>",
-            });
-            expect(projects_table.rows[0].project_export_utc_date_time).toBeInstanceOf(Date);
-
-            const readme = await zipEntryContent(zip_path(), "README.md");
-            expect(readme).toContain("Every table is an Apache Parquet file");
-            expect(readme).toContain("│   ├── projects.parquet");
-            expect(readme).toContain("## `metadata/samples.parquet`");
-            expect(readme).toContain("| `ecopart_sample_id` | integer |");
-            expect(readme).toContain("| `ecotaxa_sample_imported` | boolean |");
-            expect(readme).not.toContain(".tsv");
-        });
-
-        test("the TSV README documents the type of each column too", async () => {
-            await runExport(samples, ["metadata"], [project({ project_id: 1 })]);
+            expect((await zipEntries(zip_path())).sort()).toEqual(["README.md", "metadata/projects.tsv", "metadata/samples.tsv"]);
+            expect(parseTsv(await zipEntryContent(zip_path(), "metadata/samples.tsv")).rows.map(r => r.ecopart_sample_id)).toEqual(["3", "7"]);
 
             const readme = await zipEntryContent(zip_path(), "README.md");
             expect(readme).toContain("Every TSV is UTF-8");
+            expect(readme).toContain("│   ├── projects.tsv");
             expect(readme).toContain("## `metadata/samples.tsv`");
+            expect(readme).not.toMatch(/parquet/i);
+        });
+
+        test("the README documents the type of each column", async () => {
+            await runExport(samples, ["metadata"], [project({ project_id: 1 })]);
+
+            const readme = await zipEntryContent(zip_path(), "README.md");
+            expect(readme).toContain("| `ecopart_sample_id` | integer |");
+            expect(readme).toContain("| `ecotaxa_sample_imported` | boolean |");
             expect(readme).toContain("| `sampling_utc_date_time` | timestamp |");
-            expect(readme).not.toContain(".parquet");
         });
 
         test("every row has exactly one cell per header column, and headers are unique", async () => {

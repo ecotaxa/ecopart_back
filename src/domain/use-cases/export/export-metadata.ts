@@ -6,7 +6,6 @@ import { ProjectResponseModel } from "../../entities/project";
 import { PublicSampleModel } from "../../entities/sample";
 import { TaskResponseModel } from "../../entities/task";
 import { ImageFilteringMetadata } from "../../entities/sample-qc-graph";
-import { ExportTableFormat } from "../../entities/export";
 
 import { PrivilegeRepository } from "../../interfaces/repositories/privilege-repository";
 import { SampleRepository } from "../../interfaces/repositories/sample-repository";
@@ -19,10 +18,14 @@ import { effectiveDepthOffset } from "../../utils/depth-offset";
 import { dateValue, TableColumn, tableFileName, TableValue, writeTable } from "./table";
 import { fileSizeLabel } from "./export-log";
 
-// `metadata/projects` and `metadata/samples`, identical in every export product: the raw export
-// and the binned export both write them with this writer, as TSV or Parquet. The integer columns
+// `metadata/projects.tsv` and `metadata/samples.tsv`, identical in every export product: the raw
+// export and the binned export both write them with this writer. They are always TSV, whatever the
+// format asked for the particle table of a binned export (Julie Coustenoble, 15 Dec 2026). The
+// column types say how each cell is written and are what the README states: the integer columns
 // are the values EcoPart itself produces as whole numbers (identifiers, counts, statuses, delays);
 // the instrument settings come from the acquisition files as parsed and stay doubles.
+
+export const METADATA_TABLE_FORMAT = "tsv";
 
 export const PROJECT_COLUMNS: TableColumn[] = [
     { name: "ecopart_project_id", type: "integer" },
@@ -175,8 +178,8 @@ export class ExportMetadataWriter {
         private instrumentModelRepository: InstrumentModelRepository,
     ) { }
 
-    // Writes `projects.<format>` and `samples.<format>` into `dir`. `ecotaxa_in_export` tells
-    // whether the export also ships EcoTaxa data, which `project_total_ecotaxa_samples_exported` counts.
+    // Writes `projects.tsv` and `samples.tsv` into `dir`. `ecotaxa_in_export` tells whether the
+    // export also ships EcoTaxa data, which `project_total_ecotaxa_samples_exported` counts.
     async write(
         task: TaskResponseModel,
         dir: string,
@@ -184,7 +187,6 @@ export class ExportMetadataWriter {
         projects_by_id: Map<number, ProjectResponseModel>,
         export_started_at: Date,
         ecotaxa_in_export: boolean,
-        format: ExportTableFormat,
         progress: MetadataProgress,
     ): Promise<void> {
         await fsPromises.mkdir(dir, { recursive: true });
@@ -259,8 +261,8 @@ export class ExportMetadataWriter {
             });
         }
 
-        await writeTable(format, path.join(dir, "projects"), PROJECT_COLUMNS, project_rows.map(row => PROJECT_COLUMNS.map(column => row[column.name] ?? null)));
-        await this.logTableWritten(task, dir, "projects", format, project_rows.length);
+        await writeTable(METADATA_TABLE_FORMAT, path.join(dir, "projects"), PROJECT_COLUMNS, project_rows.map(row => PROJECT_COLUMNS.map(column => row[column.name] ?? null)));
+        await this.logTableWritten(task, dir, "projects", project_rows.length);
 
         // Stable, reproducible row order: by (ecopart_project_id, ecopart_sample_id).
         const ordered_samples = [...samples].sort((a, b) =>
@@ -339,12 +341,12 @@ export class ExportMetadataWriter {
             number_of_black: cell(sample.nb_black),
         }));
 
-        await writeTable(format, path.join(dir, "samples"), SAMPLE_COLUMNS, sample_rows.map(row => SAMPLE_COLUMNS.map(column => row[column.name] ?? null)));
-        await this.logTableWritten(task, dir, "samples", format, sample_rows.length);
+        await writeTable(METADATA_TABLE_FORMAT, path.join(dir, "samples"), SAMPLE_COLUMNS, sample_rows.map(row => SAMPLE_COLUMNS.map(column => row[column.name] ?? null)));
+        await this.logTableWritten(task, dir, "samples", sample_rows.length);
     }
 
-    private async logTableWritten(task: TaskResponseModel, dir: string, base_name: string, format: ExportTableFormat, row_count: number): Promise<void> {
-        const file_path = tableFileName(path.join(dir, base_name), format);
+    private async logTableWritten(task: TaskResponseModel, dir: string, base_name: string, row_count: number): Promise<void> {
+        const file_path = tableFileName(path.join(dir, base_name), METADATA_TABLE_FORMAT);
         await this.taskRepository.logMessage(task.task_log_file_path, `Metadata: ${path.basename(file_path)} written, ${row_count} row(s), ${await fileSizeLabel(file_path)}`);
     }
 
