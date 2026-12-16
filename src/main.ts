@@ -95,6 +95,7 @@ import { RefreshEcotaxaAccount } from './domain/use-cases/ecotaxa_account/refres
 import { GetAllEcoTaxaInstances } from './domain/use-cases/ecotaxa_instance/get-all-ecotaxa-instances'
 import { CreateEcoTaxaInstance } from './domain/use-cases/ecotaxa_instance/create-ecotaxa-instance'
 import { ListOrganisations } from './domain/use-cases/user/list-organisations'
+import { SuggestRorOrganisations } from './domain/use-cases/user/suggest-ror-organisations'
 import { ListShips } from './domain/use-cases/project/list-ships'
 import { MigrateEcotaxaProject } from './domain/use-cases/project/migrate-ecotaxa-project'
 import { GetSampleQcGraphs } from './domain/use-cases/sample/get-sample-qc-graphs'
@@ -403,7 +404,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
             new SearchEcotaxaAccounts(user_repo, ecotaxa_account_repo, search_repo),
             new ListOrganisations(user_repo),
             new ListEcotaxaAccountProjects(user_repo, ecotaxa_account_repo, project_repo),
-            new RefreshEcotaxaAccount(user_repo, ecotaxa_account_repo)
+            new RefreshEcotaxaAccount(user_repo, ecotaxa_account_repo),
+            new SuggestRorOrganisations(rorAdapter)
         )
     const authMiddleWare = AuthRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
@@ -475,6 +477,9 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     server.post("/auth/login", limitAttempts({ max: 10, window_ms: 15 * 60 * 1000, key: bodyEmail }))
     server.post("/auth/password/reset", limitAttempts({ max: 5, window_ms: 60 * 60 * 1000, key: bodyEmail }))
     server.post("/users", limitAttempts({ max: 5, window_ms: 60 * 60 * 1000, key: bodyEmail }))
+    // The ROR searches of the organisation fields need no login: one counter for everybody (an IP counter would
+    // count the reverse proxy) keeps EcoPart under ROR's own limit of 2000 requests per 5 minutes.
+    server.get("/users/organisations/ror", limitAttempts({ max: 300, window_ms: 60 * 1000, key: () => "ror" }))
 
     server.use("/users", userMiddleWare)
     server.use("/auth", authMiddleWare)

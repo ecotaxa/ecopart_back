@@ -10,6 +10,7 @@ import { DeleteOrganisation } from "../../../../src/domain/use-cases/organisatio
 import { SearchEdmoOrganisations } from "../../../../src/domain/use-cases/organisation/search-edmo-organisations";
 import { SearchRorOrganisations } from "../../../../src/domain/use-cases/organisation/search-ror-organisations";
 import { IdentifyOrganisation } from "../../../../src/domain/use-cases/organisation/identify-organisation";
+import { SuggestRorOrganisations } from "../../../../src/domain/use-cases/user/suggest-ror-organisations";
 import { EdmoWrapper } from "../../../../src/infra/edmo/edmo-wrapper";
 import { RorWrapper } from "../../../../src/infra/ror/ror-wrapper";
 import { MockUserRepository } from "../../../mocks/user-mock";
@@ -261,6 +262,21 @@ describe("SearchRorOrganisations", () => {
         const searchSpy = jest.spyOn(ror, "search");
         await expect(new SearchRorOrganisations(userRepository, ror).execute(admin, "villefranche")).rejects.toThrow("Logged user cannot manage organisations");
         expect(searchSpy).toBeCalledTimes(0);
+    });
+});
+
+describe("SuggestRorOrganisations", () => {
+    test("searches the trimmed text, for anybody : ok", async () => {
+        const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" };
+        const searchSpy = jest.spyOn(ror, "search").mockResolvedValue([villefranche]);
+
+        expect(await new SuggestRorOrganisations(ror).execute(" villefranche ")).toEqual([villefranche]);
+        expect(searchSpy).toBeCalledWith("villefranche");
+    });
+
+    test("ROR down : ko", async () => {
+        jest.spyOn(ror, "search").mockRejectedValue(new Error("ROR cannot be reached"));
+        await expect(new SuggestRorOrganisations(ror).execute("villefranche")).rejects.toThrow("ROR cannot be reached");
     });
 });
 

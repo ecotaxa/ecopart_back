@@ -11153,6 +11153,82 @@
         }
       }
     },
+    "/users/organisations/ror": {
+      "get": {
+        "summary": "Search ROR for an organisation name",
+        "description": "ROR organisations matching the text typed in an organisation field (sign-up, profile, new\nuser), for when none of the known organisations matches: its first 20 matches, the exact name\nfirst. Saving the official ROR name gives the organisation its ROR id. No login needed; all\nthe callers share one limit of requests per minute, to keep within ROR's own limit.\n",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching ROR organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RorOrganisation"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or too short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many searches, try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ROR cannot be reached (down, too slow or answering an error).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users": {
       "get": {
         "summary": "List users",
