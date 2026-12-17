@@ -60,7 +60,7 @@ export interface ProjectStatsMapSample {
 
 export interface ProjectStatsMap {
     samples: ProjectStatsMapSample[];
-    nb_samples_without_ctd: number;
+    nb_samples_without_ctd: number;               // 0 when the project disables the CTD check
     nb_coordinates_mismatches: number;
     nb_samples_on_land: number;
 }

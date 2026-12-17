@@ -18,6 +18,7 @@ export interface ProjectRequestCreationModel {
     enable_descent_filter: boolean;
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
+    ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -53,6 +54,7 @@ export interface ProjectResponseModel {
     enable_descent_filter: boolean;
     filtered_project: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check: boolean;     // warn when the samples span more than a year; disabled on a long project
+    ctd_check: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -86,6 +88,7 @@ export interface ProjectUpdateModel {
     enable_descent_filter?: boolean;
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
+    ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;
@@ -115,6 +118,7 @@ export interface PublicProjectUpdateModel {
     enable_descent_filter?: boolean;
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
+    ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;
@@ -146,6 +150,7 @@ export interface PublicProjectRequestCreationModel_base {
     enable_descent_filter: boolean;
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
+    ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
