@@ -222,10 +222,10 @@ describe("Import pre-checks in the source folder", () => {
 
         describe("UVP6: HW_CONF.Operator_email and the position of each sample's metadata.ini", () => {
             const particule_zip = (name: string) => path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`);
-            const metadataIni = (hw_conf: string, position = "latitude=43.6798\nlongitude=7.9") => `[sample_metadata]\nprofileid=x\n${position}\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n`;
+            const metadataIni = (name: string, hw_conf: string, position = "latitude=43.6798\nlongitude=7.9") => `[sample_metadata]\nprofileid=${name}\n${position}\n[HW_CONF]\n${hw_conf}\n[ACQ_CONF]\n`;
             const writeUvp6Sample = (name: string, hw_conf: string | null) => {
                 fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
-                return hw_conf === null ? Promise.resolve() : writeZip(particule_zip(name), { "metadata.ini": metadataIni(hw_conf) });
+                return hw_conf === null ? Promise.resolve() : writeZip(particule_zip(name), { "metadata.ini": metadataIni(name, hw_conf) });
             };
 
             beforeEach(() => {
@@ -251,7 +251,7 @@ describe("Import pre-checks in the source folder", () => {
                     "cruise;ship;filename;profileid\n" + ["s1", "s2", "s3", "s4", "s5"].map(name => `m1;ship;file;${name}`).join("\n") + "\n");
                 const writeSample = async (name: string, hw_conf: string, position: string) => {
                     fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
-                    await writeZip(particule_zip(name), { "metadata.ini": metadataIni(hw_conf, position) });
+                    await writeZip(particule_zip(name), { "metadata.ini": metadataIni(name, hw_conf, position) });
                 };
                 await writeSample("s1", EMAIL, "longitude=7.9");
                 await writeSample("s2", EMAIL, "latitude=\nlongitude=7.9");
@@ -282,7 +282,7 @@ describe("Import pre-checks in the source folder", () => {
 
             test("reads a metadata.ini again only once its archive has changed", async () => {
                 await writeUvp6Sample("s1", "Operator_email=marc.picheral@imev-mer.fr");
-                const read = jest.spyOn(repo, "getSampleFromMetadataIni");
+                const read = jest.spyOn(repo, "readMetadataIni");
 
                 await list("uvp6_m1", "UVP6LP", ["s1"]);
                 await list("uvp6_m1", "UVP6LP", ["s1"]);
@@ -304,7 +304,7 @@ describe("Import pre-checks in the source folder", () => {
                     await writeUvp6Sample("s1", "Operator_email=marc.picheral@imev-mer.fr");
                     await writeUvp6Sample("s2", "Operator_email=");
                     await writeUvp6Sample("s3", null);
-                    const read = jest.spyOn(repo, "getSampleFromMetadataIni");
+                    const read = jest.spyOn(repo, "readMetadataIni");
 
                     // What needs no read is answered at once: the archive of s3 is not there.
                     expect(qc(await listNow())).toEqual([
@@ -336,7 +336,7 @@ describe("Import pre-checks in the source folder", () => {
                 test("ends on not importable for a metadata.ini that cannot be read, read once", async () => {
                     for (const name of ["s1", "s2", "s3"]) await writeUvp6Sample(name, "Operator_email=marc.picheral@imev-mer.fr");
                     fs.writeFileSync(particule_zip("s2"), "not a zip");
-                    const read = jest.spyOn(repo, "getSampleFromMetadataIni");
+                    const read = jest.spyOn(repo, "readMetadataIni");
 
                     expect(qc(await listNow()).map(sample => sample[1])).toEqual([null, null, null]);
                     await inspectionEnded();
@@ -396,6 +396,78 @@ describe("Import pre-checks in the source folder", () => {
                 getAll.mockResolvedValue({ items: [{ sample_name: "s1" }], total: 1 });
 
                 expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([["s2", true, ""]]);
+            });
+        });
+
+        describe("UVP6: the meta header line and the sample_metadata section of metadata.ini agree", () => {
+            const COLUMNS = "cruise;ship;filename;profileid;bottomdepth;ctdrosettefilename;latitude;longitude;winddir;volimage;comment;stationid;constantdepth";
+            const writeHeader = (...lines: string[]) =>
+                fs.writeFileSync(path.join(tmp, "uvp6_m1", "meta", "uvp6_header_m1.txt"), [COLUMNS, ...lines].join("\n") + "\n");
+            const writeSample = async (name: string, sample_metadata: string) => {
+                fs.mkdirSync(path.join(tmp, "uvp6_m1", "ecodata", name), { recursive: true });
+                await writeZip(path.join(tmp, "uvp6_m1", "ecodata", name, `${name}_Particule.zip`), {
+                    "metadata.ini": `[HW_CONF]\nOperator_email=marc.picheral@imev-mer.fr\nImage_volume=0.7\n[ACQ_CONF]\n[sample_metadata]\n${sample_metadata}\n`,
+                });
+            };
+            const S1_METADATA = "cruise=m1\nship=ship\nfilename=20240303-000000\nprofileid=s1\nbottomdepth=4000.0\nctdrosettefilename=ctd\nlatitude=22°30 0\nlongitude=7°54 0\nwinddir=NA\ncomment=a=b c\nstationid=st1\nargoid=1902";
+            const S1_LINE = "m1;ship;20240303-000000;s1;4000;ctd;22.5;7.9;nan;0.51;a=b c;st1;150";
+
+            beforeEach(() => {
+                fs.mkdirSync(path.join(tmp, "uvp6_m1", "meta"), { recursive: true });
+            });
+
+            test("a value written differently is the same value, and only the columns both files give are compared : ok", async () => {
+                // 4000 and 4000.0, a position in decimal degrees and in "DD°MM SS", nan and NA, a comment holding
+                // a `=`; volimage is an HW_CONF value, constantdepth is not in this metadata.ini, argoid not in the header.
+                writeHeader(S1_LINE);
+                await writeSample("s1", S1_METADATA);
+
+                expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([["s1", true, ""]]);
+            });
+
+            test("a sample whose header line and metadata.ini differ is not importable, each difference named : ko", async () => {
+                writeHeader(S1_LINE, "m1;ship;20240304-000000;s2;;ctd;43.5;7.9;nan;0.51;day 2;st2;150", "m1;ship;20240305-000000;s3;4000;ctd;43.5;7.9;nan;0.51;day 3;st3;150");
+                await writeSample("s1", S1_METADATA);
+                await writeSample("s2", "profileid=s2\nbottomdepth=4000\nlatitude=43.6\nlongitude=7.9\nstationid=st_2\ncomment=day 2");
+                await writeSample("s3", "profileid=s1\nlatitude=43.5\nlongitude=7.9\nstationid=st3\ncomment=");
+
+                expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([
+                    ["s1", true, ""],
+                    ["s2", false, "the meta header and metadata.ini (ecodata/s2/s2_Particule.zip) differ on bottomdepth (empty in the meta header, 4000 in metadata.ini), latitude (43.5 in the meta header, 43.6 in metadata.ini) and stationid (st2 in the meta header, st_2 in metadata.ini): the import reads metadata.ini, correct the wrong one so that both agree"],
+                    ["s3", false, "the meta header and metadata.ini (ecodata/s3/s3_Particule.zip) differ on profileid (s3 in the meta header, s1 in metadata.ini) and comment (day 3 in the meta header, empty in metadata.ini): the import reads metadata.ini, correct the wrong one so that both agree"],
+                ]);
+            });
+
+            test("comes after the problems of the metadata.ini itself : ko", async () => {
+                writeHeader("m1;ship;file;s1;4000;ctd;43.5;7.9;nan;0.51;day 1;st1;150");
+                await writeSample("s1", "profileid=s1\nlatitude=95\nlongitude=7.9");
+
+                expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([
+                    ["s1", false, "latitude 95 is outside [-90, 90] in the sample_metadata section of metadata.ini (ecodata/s1/s1_Particule.zip), the meta header and metadata.ini (ecodata/s1/s1_Particule.zip) differ on latitude (43.5 in the meta header, 95 in metadata.ini): the import reads metadata.ini, correct the wrong one so that both agree"],
+                ]);
+            });
+
+            test("a corrected header counts at the next listing, without reading the metadata.ini again : ok", async () => {
+                writeHeader("m1;ship;file;s1;4000;ctd;43.5;7.9;nan;0.51;day 1;st1;150");
+                await writeSample("s1", "profileid=s1\nlatitude=43.6\nlongitude=7.9");
+                expect(qc(await list("uvp6_m1", "UVP6LP"))[0][1]).toBe(false);
+                const read = jest.spyOn(repo, "readMetadataIni");
+
+                writeHeader("m1;ship;file;s1;4000;ctd;43.6;7.9;nan;0.51;day 1;st1;150");
+
+                expect(qc(await list("uvp6_m1", "UVP6LP"))).toEqual([["s1", true, ""]]);
+                expect(read).toBeCalledTimes(0);
+            });
+
+            test("a listing that does not wait reports the difference once the metadata.ini has been read : ko", async () => {
+                writeHeader("m1;ship;file;s1;4000;ctd;43.5;7.9;nan;0.51;day 1;st1;150");
+                await writeSample("s1", "profileid=s1\nlatitude=43.6\nlongitude=7.9");
+                const listNow = () => repo.listImportableSamples("uvp6_m1", "UVP6LP", path.join(tmp, "storage", "1"), 1, undefined, "background");
+
+                expect(qc(await listNow())).toEqual([["s1", null, ""]]);
+                while ((repo as any).inspections_in_background.size > 0) await new Promise(resolve => setImmediate(resolve));
+
+                expect(qc(await listNow())[0][1]).toBe(false);
             });
         });
     });

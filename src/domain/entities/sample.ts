@@ -362,6 +362,8 @@ export interface HeaderSampleModel {
     pixelSize: number,
     sampleDateTime: string,
     constantdepth: number, // if profile is in time?
+    // The line as written, by column name of the header's first line.
+    columns: Record<string, string>,
 }
 
 /* METADATA INI */
