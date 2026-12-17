@@ -1222,7 +1222,7 @@ describe("Delete Sample Use Case", () => {
             await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, samples, "UVP5HD", projectResponseModel, { user_id: 1 });
 
             expect(mockTaskRepository.failedTask).toBeCalledWith(TaskResponseModel_1.task_id, new Error(
-                "Samples failed QC level 1 (source data missing): perle3_001 (no op_email in config/cruise_info.txt), Mooring_0N_23W_201910_850m (no op_email in config/cruise_info.txt)"));
+                "Samples failed QC level 1 (source data missing or inconsistent): perle3_001 (no op_email in config/cruise_info.txt), Mooring_0N_23W_201910_850m (no op_email in config/cruise_info.txt)"));
             expect(mockSampleRepository.checkUvp5WorkFiles).toBeCalledTimes(0);
             expect(mockSampleRepository.UVP5copySamplesToImportFolder).toBeCalledTimes(0);
         });
@@ -1486,7 +1486,7 @@ describe("failed samples, recorded for a relaunch without them", () => {
         await (importSamplesUseCase as any).startImportTask(TaskResponseModel_1, ["absent", "qc_ko", "no_work", "no_pressure", "ok"], "UVP5HD", projectResponseModel, { user_id: 1 });
 
         expect(failure().message).toBe("Samples not importable: absent (not listed in the meta header file)."
-            + " Samples failed QC level 1 (source data missing): qc_ko (no .bru)."
+            + " Samples failed QC level 1 (source data missing or inconsistent): qc_ko (no .bru)."
             + " Samples with missing work files: no_work (work/no_work.tar.zst (3 files) has no HDR file). Only the work entry of each sample is read: add the files there, then relaunch the import."
             + " Depth profiles without any readable pressure: no_pressure. Check the pressure column of their particle file (UVP6 particules.csv, UVP5 datfile), or declare them as time series.");
         expect(mockTaskRepository.mergeTaskParams).toBeCalledWith(TaskResponseModel_1.task_id, { failed_samples: ["absent", "qc_ko", "no_work", "no_pressure"] });

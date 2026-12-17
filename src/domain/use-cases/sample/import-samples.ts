@@ -231,7 +231,7 @@ export class ImportSamples implements ImportSamplesUseCase {
             .filter((sample): sample is PublicHeaderSampleResponseModel => sample !== undefined && !sample.qc_lvl1);
         if (failing_samples.length === 0) return null;
         return {
-            message: "Samples failed QC level 1 (source data missing): " + failing_samples.map(sample => `${sample.sample_name} (${sample.qc_lvl1_comment})`).join(", "),
+            message: "Samples failed QC level 1 (source data missing or inconsistent): " + failing_samples.map(sample => `${sample.sample_name} (${sample.qc_lvl1_comment})`).join(", "),
             samples: failing_samples.map(sample => sample.sample_name),
         };
     }

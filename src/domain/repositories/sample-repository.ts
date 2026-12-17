@@ -16,6 +16,7 @@ import { formatBytes } from "../utils/format-bytes";
 import { parseUvpCoordinate, positionProblem, UvpCoordinateNotation } from "../utils/uvp-coordinates";
 import { decodeUvpText } from "../utils/decode-uvp-text";
 import { selectMetaHeaderFile } from "../utils/meta-header-file";
+import { headerMetadataIniDifferences } from "../utils/uvp6-header-metadata-ini";
 import { readUvpTextLines } from "../utils/text-lines";
 import { parseCtdRows } from "../utils/ctd-rows";
 import { CtdRows } from "../entities/ctd";
@@ -86,6 +87,11 @@ function isFilledText(value: unknown): boolean {
     return typeof value === "string" && value.trim() !== "";
 }
 
+// The particle archive of a UVP6 sample, relative to the project folder.
+function uvp6ParticuleArchive(sample_name: string): string {
+    return `ecodata/${sample_name}/${sample_name}_Particule.zip`;
+}
+
 
 export class SampleRepositoryImpl implements SampleRepository {
 
@@ -106,8 +112,8 @@ export class SampleRepositoryImpl implements SampleRepository {
     private vignette_counts_in_progress = new Map<string, Promise<number>>();
     // Project folders whose samples are being inspected in the background, see inspectImportableSamplesInBackground.
     private inspections_in_background = new Set<string>();
-    // metadata.ini problem (null when none) per UVP6 particle archive, see uvp6MetadataIniProblem.
-    private metadata_ini_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null }>();
+    // metadata.ini check per UVP6 particle archive, see uvp6MetadataIniCheck.
+    private metadata_ini_checks = new Map<string, { size: number, mtime_ms: number, problem: string | null, sample_metadata: Record<string, string> | null }>();
 
     constructor(sampleDataSource: SampleDataSource, DATA_STORAGE_FS_STORAGE: string) {
         this.sampleDataSource = sampleDataSource
@@ -628,9 +634,14 @@ export class SampleRepositoryImpl implements SampleRepository {
 
     // Method to read and parse the metadata.ini file
     async getSampleFromMetadataIni(file_system_storage_project_folder: string, sample_name: string): Promise<MetadataIniSampleModel> {
+        return (await this.readMetadataIni(file_system_storage_project_folder, sample_name)).sample;
+    }
+
+    // The sample metadata.ini as imported, and its [sample_metadata] section as written.
+    async readMetadataIni(file_system_storage_project_folder: string, sample_name: string): Promise<{ sample: MetadataIniSampleModel, sample_metadata: Record<string, string> }> {
         const zipPath = path.join(file_system_storage_project_folder, sample_name, `${sample_name}_Particule.zip`);
         const fileContent = await this.readSampleFile(zipPath, 'metadata.ini', 'metadata.ini', undefined);
-        return this.parseIniContent(fileContent);
+        return { sample: this.parseIniContent(fileContent), sample_metadata: this.parseIniSections(fileContent, true).sample_metadata ?? {} };
     }
 
     parseInstallConfig(data: string): SampleFromInstallConfigModel {
@@ -930,9 +941,11 @@ export class SampleRepositoryImpl implements SampleRepository {
     }
 
 
-    // The sections of a UVP6 `metadata.ini`, a value read as a number when it is one. A blank value
-    // stays blank: `Number("")` is 0, which would store a zero nobody measured.
-    private parseIniSections(data: string): Record<string, Record<string, string | number>> {
+    // The sections of a UVP6 `metadata.ini`, a value read as a number when it is one, unless as_text. A
+    // blank value stays blank: `Number("")` is 0, which would store a zero nobody measured.
+    private parseIniSections(data: string, as_text: true): Record<string, Record<string, string>>;
+    private parseIniSections(data: string, as_text?: false): Record<string, Record<string, string | number>>;
+    private parseIniSections(data: string, as_text = false): Record<string, Record<string, string | number>> {
         const ini_content: Record<string, Record<string, string | number>> = {};
         let currentSection: string | null = null;
 
@@ -951,11 +964,14 @@ export class SampleRepositoryImpl implements SampleRepository {
                 currentSection = line.slice(1, -1).trim();
                 ini_content[currentSection] = {};
             }
-            // Otherwise, it's a key-value pair
+            // Otherwise, it's a key-value pair. Only the first `=` separates them: a comment may hold
+            // others ("comment=(BATS210=10210 / HS1054=61054)").
             else if (currentSection) {
-                const [key, value] = line.split('=').map((part) => part.trim());
+                const separator = line.indexOf('=');
+                const key = (separator === -1 ? line : line.slice(0, separator)).trim();
+                const value = separator === -1 ? undefined : line.slice(separator + 1).trim();
                 if (key) {
-                    ini_content[currentSection][key] = value === undefined || value === "" || isNaN(Number(value)) ? value : Number(value);
+                    ini_content[currentSection][key] = as_text || value === undefined || value === "" || isNaN(Number(value)) ? value as string : Number(value);
                 }
             }
         });
@@ -1105,7 +1121,7 @@ export class SampleRepositoryImpl implements SampleRepository {
             folderPath,
             instrument_model,
             not_imported_samples.map(sample => sample.profileId),
-            to_inspect.map(sample => sample.profileId).filter(name => source_samples.includes(name)),
+            to_inspect.filter(sample => source_samples.includes(sample.profileId)),
             in_background,
         );
         if (in_background) {
@@ -1151,9 +1167,10 @@ export class SampleRepositoryImpl implements SampleRepository {
 
     // Samples the import would refuse after the copy, with the reason. UVP5: the config files shared by
     // every sample of the project, copied at step 2/4 and read at step 3/4. UVP6: the metadata.ini of
-    // each inspected sample. Both with the values step 4/4 requires from them.
+    // each inspected sample, compared with its meta header line. Both with the values step 4/4 requires
+    // from them.
     // only_known: no metadata.ini is read, the samples whose check is not known yet come back in `unchecked`.
-    private async findSourceProblems(folderPath: string, instrument_model: string, samples_names: string[], inspected_names: string[], only_known = false): Promise<{ problems: Map<string, string>, unchecked: string[] }> {
+    private async findSourceProblems(folderPath: string, instrument_model: string, samples_names: string[], inspected: HeaderSampleModel[], only_known = false): Promise<{ problems: Map<string, string>, unchecked: string[] }> {
         const problems = new Map<string, string>();
         const unchecked: string[] = [];
         if (instrument_model.startsWith('UVP5')) {
@@ -1161,12 +1178,12 @@ export class SampleRepositoryImpl implements SampleRepository {
             if (config_problems.length > 0) for (const sample_name of samples_names) problems.set(sample_name, config_problems.join(", "));
         } else if (instrument_model.startsWith('UVP6')) {
             // One archive per sample when nothing is known yet, like the vignette counts: several at once.
-            const metadata_ini_problems = await mapWithConcurrency(inspected_names, VIGNETTE_COUNT_CONCURRENCY,
-                (sample_name) => only_known ? this.knownUvp6MetadataIniProblem(folderPath, sample_name) : this.uvp6MetadataIniProblem(folderPath, sample_name));
-            inspected_names.forEach((sample_name, index) => {
+            const metadata_ini_problems = await mapWithConcurrency(inspected, VIGNETTE_COUNT_CONCURRENCY,
+                (sample) => this.uvp6MetadataIniProblem(folderPath, sample, only_known));
+            inspected.forEach((sample, index) => {
                 const problem = metadata_ini_problems[index];
-                if (problem === undefined) unchecked.push(sample_name);
-                else if (problem !== null) problems.set(sample_name, problem);
+                if (problem === undefined) unchecked.push(sample.profileId);
+                else if (problem !== null) problems.set(sample.profileId, problem);
             });
         }
         return { problems, unchecked };
@@ -1194,49 +1211,53 @@ export class SampleRepositoryImpl implements SampleRepository {
         return problems;
     }
 
-    // The operator email and the position the UVP6 import takes from metadata.ini. Read again only once
-    // the archive changes (size or modification time), like the vignette counts: the import tab lists
-    // every sample each time it opens. An unreadable metadata.ini is remembered the same way, or a
-    // listing that does not wait for the checks would never get this one.
-    private async uvp6MetadataIniProblem(folderPath: string, sample_name: string): Promise<string | null> {
-        const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
+    // Why the import would refuse a UVP6 sample for its metadata.ini: no operator email or no usable
+    // position, both taken from it, or sample metadata other than its meta header line's. The header
+    // line is compared at each listing, so that a corrected header counts at once.
+    // only_known: undefined when the metadata.ini has to be read.
+    private async uvp6MetadataIniProblem(folderPath: string, header_sample: HeaderSampleModel, only_known = false): Promise<string | null | undefined> {
+        const sample_name = header_sample.profileId;
+        const check = await this.uvp6MetadataIniCheck(folderPath, sample_name, only_known);
+        if (check === undefined) return undefined;
+        const problems = check.problem === null ? [] : [check.problem];
+        const differences = check.sample_metadata === null ? [] : headerMetadataIniDifferences(header_sample.columns, check.sample_metadata);
+        if (differences.length > 0) {
+            const listed = differences.length === 1 ? differences[0] : `${differences.slice(0, -1).join(", ")} and ${differences[differences.length - 1]}`;
+            problems.push(`the meta header and metadata.ini (${uvp6ParticuleArchive(sample_name)}) differ on ${listed}: the import reads metadata.ini, correct the wrong one so that both agree`);
+        }
+        return problems.length > 0 ? problems.join(", ") : null;
+    }
+
+    // What uvp6MetadataIniProblem needs from the metadata.ini of a sample. Read again only once the
+    // archive changes (size or modification time), like the vignette counts: the import tab lists every
+    // sample each time it opens. An unreadable metadata.ini is remembered the same way, or a listing
+    // that does not wait for the checks would never get this one.
+    private async uvp6MetadataIniCheck(folderPath: string, sample_name: string, only_known = false): Promise<{ problem: string | null, sample_metadata: Record<string, string> | null } | undefined> {
+        const archive = uvp6ParticuleArchive(sample_name);
         const zip_path = path.join(folderPath, archive);
         let stat: fs.Stats;
         try {
             stat = await fsPromises.stat(zip_path);
         } catch {
-            return `${archive} not found`;
+            return { problem: `${archive} not found`, sample_metadata: null };
         }
         const cached = this.metadata_ini_checks.get(zip_path);
-        if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) return cached.problem;
-        let problem: string | null;
+        if (cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs) return cached;
+        if (only_known) return undefined;
+        let check: { problem: string | null, sample_metadata: Record<string, string> | null };
         try {
-            const metadata = await this.getSampleFromMetadataIni(path.join(folderPath, 'ecodata'), sample_name);
+            const { sample: metadata, sample_metadata } = await this.readMetadataIni(path.join(folderPath, 'ecodata'), sample_name);
             const problems: string[] = [];
             if (!isFilledText(metadata.instrument_operator_email)) problems.push(`no Operator_email in the HW_CONF section of metadata.ini (${archive})`);
             const position_problems = [positionProblem("latitude", metadata.latitude_raw, "decimal degrees"), positionProblem("longitude", metadata.longitude_raw, "decimal degrees")].filter(problem => problem !== null);
             if (position_problems.length > 0) problems.push(`${position_problems.join(" and ")} in the sample_metadata section of metadata.ini (${archive})`);
-            problem = problems.length > 0 ? problems.join(", ") : null;
+            check = { problem: problems.length > 0 ? problems.join(", ") : null, sample_metadata };
         } catch {
-            problem = `metadata.ini cannot be read in ${archive}`;
+            check = { problem: `metadata.ini cannot be read in ${archive}`, sample_metadata: null };
         }
         if (this.metadata_ini_checks.size >= MAX_CACHED_METADATA_INI_CHECKS) this.metadata_ini_checks.clear();
-        this.metadata_ini_checks.set(zip_path, { size: stat.size, mtime_ms: stat.mtimeMs, problem });
-        return problem;
-    }
-
-    // What uvp6MetadataIniProblem would answer without reading anything, undefined when it has to read.
-    private async knownUvp6MetadataIniProblem(folderPath: string, sample_name: string): Promise<string | null | undefined> {
-        const archive = `ecodata/${sample_name}/${sample_name}_Particule.zip`;
-        const zip_path = path.join(folderPath, archive);
-        let stat: fs.Stats;
-        try {
-            stat = await fsPromises.stat(zip_path);
-        } catch {
-            return `${archive} not found`;
-        }
-        const cached = this.metadata_ini_checks.get(zip_path);
-        return cached && cached.size === stat.size && cached.mtime_ms === stat.mtimeMs ? cached.problem : undefined;
+        this.metadata_ini_checks.set(zip_path, { size: stat.size, mtime_ms: stat.mtimeMs, ...check });
+        return check;
     }
 
     // Why each sample is left out of listImportableSamples. Skips the vignette counts, which read
@@ -1292,7 +1313,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         if (this.inspections_in_background.has(key)) return;
         this.inspections_in_background.add(key);
         (async () => {
-            await mapWithConcurrency(to_check, VIGNETTE_COUNT_CONCURRENCY, (sample_name) => this.uvp6MetadataIniProblem(folderPath, sample_name));
+            await mapWithConcurrency(to_check, VIGNETTE_COUNT_CONCURRENCY, (sample_name) => this.uvp6MetadataIniCheck(folderPath, sample_name));
             await this.getImportableSamplesImagesCount(folderPath, instrument_model, to_count);
         })()
             .catch((error) => console.log(new Date().toISOString(), "Inspection of the importable samples failed:", error))
@@ -1649,8 +1670,9 @@ export class SampleRepositoryImpl implements SampleRepository {
             const content = decodeUvpText(await fsPromises.readFile(path.join(header_path, file)));
 
             const lines = content.trim().split(/\r\n|\n|\r/);
+            const columns = lines[0].split(';').map(column => column.trim());
             for (let i = 1; i < lines.length; i++) {
-                samples.push(this.getSampleFromHeaderLine(lines[i]));
+                samples.push(this.getSampleFromHeaderLine(lines[i], columns));
             }
         } catch (err) {
             throw new Error(`Error reading files: ${err.message}`);
@@ -1659,7 +1681,7 @@ export class SampleRepositoryImpl implements SampleRepository {
         return samples;
     }
 
-    getSampleFromHeaderLine(line: string): HeaderSampleModel {
+    getSampleFromHeaderLine(line: string, columns: string[]): HeaderSampleModel {
         const fields = line.split(';');
 
         const sample: HeaderSampleModel = {
@@ -1689,7 +1711,8 @@ export class SampleRepositoryImpl implements SampleRepository {
             argoId: fields[23],
             pixelSize: parseFloat(fields[24]),
             sampleDateTime: fields[25],
-            constantdepth: parseFloat(fields[26])
+            constantdepth: parseFloat(fields[26]),
+            columns: Object.fromEntries(columns.map((column, index) => [column, fields[index]?.trim() ?? ""])),
         };
         return sample;
     }

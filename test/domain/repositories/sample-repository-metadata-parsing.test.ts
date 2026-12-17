@@ -66,6 +66,12 @@ describe("parseIniContent (UVP6 metadata.ini)", () => {
         expect(sample.instrument_settings_images_post_process).toBe("uvpapp");
     });
 
+    test("a comment holding `=` is read whole (ae2307 HS1447C1) : ok", () => {
+        const ini = UVP6_METADATA_INI.replace("comment=NA", "comment=(BATS210=10210 / HS1054=61054 / BATS208A=20208)");
+
+        expect(repo.parseIniContent(ini).comment).toBe("(BATS210=10210 / HS1054=61054 / BATS208A=20208)");
+    });
+
     test("HW_CONF.Shutter is the exposure in µs; the UVP5SD shutter code stays empty", () => {
         const sample = repo.parseIniContent(UVP6_METADATA_INI);
 
