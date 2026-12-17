@@ -1,0 +1,61 @@
+components:
+  schemas:
+    LandTileLevel:
+      type: object
+      properties:
+        level:
+          type: integer
+          example: 2
+        cell_deg:
+          type: number
+          description: Side of a cell, in degrees of latitude and longitude.
+          example: 0.25
+        tolerance_m:
+          type: number
+          description: How far the drawn coast may stray from the OpenStreetMap coast, in metres.
+          example: 6
+        seam_step:
+          type: integer
+          description: A ring edge along a line every seam_step units is where the tiles are cut, filled but not a coast.
+          example: 16384
+    LandTilesManifest:
+      type: object
+      properties:
+        version:
+          type: string
+          description: Changes at each rebuild of the tiles (build date).
+          example: "2026-12-17T11:20:00.000Z"
+        quantization:
+          type: integer
+          description: Ring coordinates go from 0 to quantization across a cell.
+          example: 16384
+        levels:
+          type: array
+          items:
+            $ref: '#/components/schemas/LandTileLevel'
+        source:
+          type: string
+          example: OpenStreetMap land polygons, split, WGS84 (osmdata.openstreetmap.de)
+        source_date:
+          type: string
+          nullable: true
+          example: "2026-12-15T07:00:00Z"
+        license:
+          type: string
+          example: ODbL-1.0
+        attribution:
+          type: string
+          description: To show on a map drawing the tiles.
+          example: © OpenStreetMap contributors
+    LandTileCells:
+      type: object
+      properties:
+        level:
+          type: integer
+          example: 2
+        cells:
+          type: array
+          description: "[x, y, 1] for a cell of land only, [x, y, rings] for a coastal cell. Cells left out are sea."
+          items:
+            type: array
+          example: [[485, 111, 1], [486, 111, [[0, 0, 16384, 0, 0, 9000, -16384, 0]]]]

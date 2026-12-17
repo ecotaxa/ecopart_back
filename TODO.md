@@ -22,6 +22,12 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 - The generic account is manager of every linked EcoTaxa project: a compromised EcoPart server would have that right everywhere. EcoTaxa has no read-only service role for this case.
 - Legacy samples are matched to EcoTaxa samples by name (`orig_id`, migration of EcoTaxa projects and id resolution): a name that differs between the two applications breaks the link.
 
+## Maps
+
+- The "samples on land" warning (project STATS tab, QC state of the project lists) still uses Natural Earth 1:10m with a 2 km margin (`natural-earth-land-mask.ts`), while the maps draw the OpenStreetMap coast once zoomed in (17 Dec 2026). A sample within 2 km of the coast is never flagged, even on land. To decide: read the level 2 land tiles (6 m) with a margin of about 100 m, and fall back on Natural Earth where the tiles are not installed.
+- Lakes: the OpenStreetMap land polygons count lakes as land (the Caspian aside), as the 1:50m map did: a profile in a lake is drawn on land. The warning takes the Natural Earth lakes out.
+- The land tiles are refreshed by hand (README, Map land tiles); nothing tells that a server has none, the maps then silently keep the 1:50m coast.
+
 ## Organisations
 
 - A new organisation is looked up in EDMO then ROR by its exact name (`IdentifyOrganisation`), as EcoTaxa does. Not done: the EDMO/ROR suggestions of EcoTaxa's registration form (the sign-up form only offers the referential's names), and a ROR lookup for the legacy users imported by `MigrateUsers` (bulk, would hammer EDMO and ROR).

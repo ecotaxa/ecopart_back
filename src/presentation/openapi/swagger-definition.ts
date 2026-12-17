@@ -33,6 +33,7 @@ const swaggerDefinition: swaggerJsdoc.SwaggerDefinition = {
         { name: 'Admin', description: 'Administration and application statistics' },
         { name: 'Broadcast Messages', description: 'Application-wide message shown to users, managed by admins' },
         { name: 'Notifications', description: 'Notifications of the logged user, e.g. the end of their tasks' },
+        { name: 'Map', description: 'Detailed coastline (OpenStreetMap land tiles) for the maps' },
         { name: 'Version', description: 'Version of the running API' },
     ],
     components: {

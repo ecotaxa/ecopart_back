@@ -23,6 +23,7 @@
     "migrate:up": "ts-node tools/migrate.ts up",
     "migrate:down": "ts-node tools/migrate.ts down",
     "migrate:status": "ts-node tools/migrate.ts status",
+    "map:build-land": "node --max-old-space-size=6144 -r ts-node/register/transpile-only tools/buildLandTiles.ts",
     "openapi:generate": "ts-node tools/generateOpenApi.ts",
     "openapi:validate": "npx @apidevtools/swagger-cli validate openapi.json",
     "openapi:watch": "nodemon --watch 'src/presentation/routers' --watch 'src/presentation/openapi' -e 'ts,yaml' --exec 'ts-node tools/generateOpenApi.ts'"
