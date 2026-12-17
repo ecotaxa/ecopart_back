@@ -154,6 +154,11 @@ import { JwtAdapter } from './infra/auth/jsonwebtoken'
 import { NodemailerAdapter } from './infra/mailer/nodemailer'
 import { CountriesAdapter } from './infra/countries/country'
 import { NaturalEarthLandMask } from './infra/geography/natural-earth-land-mask'
+import { FileLandTileStore } from './infra/geography/file-land-tile-store'
+import MapRouter from './presentation/routers/map-router'
+import { MiddlewareMapValidation } from './presentation/middleware/map-validation'
+import { GetLandTilesManifest } from './domain/use-cases/map/get-land-tiles-manifest'
+import { GetLandTileCells } from './domain/use-cases/map/get-land-tile-cells'
 import { FsAdapter } from './infra/files/fs'
 
 import sqlite3 from 'sqlite3'
@@ -551,6 +556,14 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new GetExploreGraphs(explore_repositories, explore_ecotaxa, explore_particle_bins, new ExploreCtdBins(sample_repo)),
         new GetExploreEcoTaxaGraphs(explore_repositories, explore_ecotaxa, explore_particle_bins),
         new GetExploreExportSelection(explore_repositories, explore_ecotaxa),
+    ))
+    // The OpenStreetMap coastline the maps draw once zoomed in, built by `npm run map:build-land` (README).
+    const land_tile_store = new FileLandTileStore(path.join(config.DATA_STORAGE_FOLDER, 'map', 'land'))
+    server.use("/map", MapRouter(
+        new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
+        new MiddlewareMapValidation(),
+        new GetLandTilesManifest(user_repo, land_tile_store),
+        new GetLandTileCells(user_repo, land_tile_store),
     ))
     server.use("/version", VersionRouter(config.APP_VERSION))
 

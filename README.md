@@ -411,6 +411,25 @@ Every task writes a log in `<DATA_STORAGE_FOLDER>/tasks/<task_id>/`, shown in th
 
 To change the delay, set `TASK_LOG_RETENTION_DAYS` in the server's `.env` (a whole number of days, at least 1) and restart the container. A wrong value stops the server at startup, and the startup log gives the delay in use. The purge runs at startup then once a day: shortening the delay reduces the older logs at the next start, lengthening it does not bring back what was already reduced.
 
+### Map land tiles (OpenStreetMap coast)
+
+The maps of the front draw the Natural Earth 1:50m coast, bundled with the front. It is kilometres off: zoomed in, samples taken near the shore were drawn on land (project 1042, King George Island, December 2026). From 0.5 px per km, the maps draw the OpenStreetMap coast instead, served by `GET /map/land` (levels) and `GET /map/land/:level` (cells). Three levels, a finer one as the zoom grows: 4° cells simplified to 400 m, 1° cells to 50 m, 0.25° cells to 6 m. Format: `src/infra/geography/land-tile-format.ts`.
+
+The tiles are not in the image. They live in `<DATA_STORAGE_FOLDER>/map/land/` (on a server, `data_storage/map/land/` next to the compose file), about 240 MB. A server without them answers 404 on `/map/land` and the maps keep the 1:50m coast at every zoom: nothing breaks.
+
+To install or refresh them (the source is updated daily; the coast barely changes, once a year is plenty), on a machine with this repository:
+
+```bash
+curl -O https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip   # 930 MB
+npm run map:build-land -- land-polygons-split-4326.zip ./land                    # about 2 minutes, 1 GB of memory
+rsync -a --delete ./land/ <user>@<server>:<compose folder>/data_storage/map/land.new/
+ssh <user>@<server> 'cd <compose folder>/data_storage/map && rm -rf land.old && { [ -d land ] && mv land land.old; true; } && mv land.new land && rm -rf land.old'
+```
+
+No restart is needed: the API reads `manifest.json` at each request and follows a new folder. Without an output folder, `map:build-land` writes into `<DATA_STORAGE_FOLDER>/map/land` of the local `.env`, swapping it in only once complete. Check with `curl -b <cookies> <API_URL>/map/land`: the `version` is the build date. The browsers keep the levels for an hour, then ask for the new cells.
+
+**Licence**: OpenStreetMap data, ODbL. The maps show "© OpenStreetMap contributors" with a link while they draw it, as the licence asks; the tiles served are a derived database under the same licence.
+
 ### Database
 
 EcoPart uses **SQLite** as its database. The database file location is configured via the `DBSOURCE_FOLDER` and `DBSOURCE_NAME` environment variables in the `.env` file.
