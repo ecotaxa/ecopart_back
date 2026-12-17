@@ -2412,6 +2412,11 @@
             "default": true,
             "description": "Warn when the samples span more than a year; disable it on a long project."
           },
+          "ctd_check": {
+            "type": "boolean",
+            "default": true,
+            "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
+          },
           "privacy_duration": {
             "type": "number",
             "description": "Duration in months for which the project data is private.",
@@ -2576,6 +2581,10 @@
           "time_duration_check": {
             "type": "boolean",
             "description": "Warn when the samples span more than a year; disable it on a long project."
+          },
+          "ctd_check": {
+            "type": "boolean",
+            "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
           },
           "privacy_duration": {
             "type": "number",
@@ -2747,6 +2756,10 @@
           "time_duration_check": {
             "type": "boolean",
             "description": "Whether the project warns when its samples span more than a year."
+          },
+          "ctd_check": {
+            "type": "boolean",
+            "description": "Whether the project warns about its samples without a CTD file."
           },
           "privacy_duration": {
             "type": "number",
