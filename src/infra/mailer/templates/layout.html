@@ -5,7 +5,7 @@
     Shared shell for every EcoPart transactional email.
 
     Visual identity is ported from the frontend theme (ecopart_front/src/theme):
-    teal-led palette, gradient AppBar header (secondblue 800 -> 500), Dosis for
+    teal-led palette, gradient AppBar header (secondblue 800 -> 600), Dosis for
     display/button labels and Source Sans 3 for body copy.
 
     Email-client constraints that drive the odd-looking markup:
@@ -165,10 +165,12 @@
                 <table class="ep-shell" role="presentation" cellpadding="0" cellspacing="0" border="0" width="600"
                     style="width:600px; max-width:600px;">
 
-                    <!-- Header: mirrors the app's gradient AppBar with the white wordmark. -->
+                    <!-- Header: mirrors the app's gradient AppBar with the white wordmark. The PNG is drawn at 3x
+                         (420x123) from the front SVG logo and shown at 140x41, so it stays sharp on
+                         high-density screens. -->
                     <tr>
                         <td class="ep-pad" bgcolor="#1d5658" align="left"
-                            style="padding:28px 40px; background-color:#1d5658; background-image:linear-gradient(90deg, #163b40 0%, #258a8b 100%); border-radius:8px 8px 0 0;">
+                            style="padding:28px 40px; background-color:#1d5658; background-image:linear-gradient(90deg, #163b40 0%, #207171 100%); border-radius:8px 8px 0 0;">
                             <img src="{{logo_src}}" width="140" height="41" alt="EcoPart"
                                 style="display:block; width:140px; height:41px; border:0; color:#ffffff; font-family:'Dosis', Arial, sans-serif; font-size:24px; font-weight:700;" />
                         </td>
