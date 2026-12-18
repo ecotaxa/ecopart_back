@@ -478,7 +478,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     server.post("/auth/password/reset", limitAttempts({ max: 5, window_ms: 60 * 60 * 1000, key: bodyEmail }))
     server.post("/users", limitAttempts({ max: 5, window_ms: 60 * 60 * 1000, key: bodyEmail }))
     // The ROR searches of the organisation fields need no login: one counter for everybody (an IP counter would
-    // count the reverse proxy) keeps EcoPart under ROR's own limit of 2000 requests per 5 minutes.
+    // count the reverse proxy) keeps a looping client from flooding ROR through EcoPart, which calls ROR without
+    // a client id (ROR does not issue them for now).
     server.get("/users/organisations/ror", limitAttempts({ max: 300, window_ms: 60 * 1000, key: () => "ror" }))
 
     server.use("/users", userMiddleWare)
