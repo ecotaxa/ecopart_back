@@ -87,11 +87,20 @@ export function isInland(land: LandMask, latitude: number, longitude: number): b
     return true;
 }
 
+// A coordinate at exactly 0 is what a value nobody filled in becomes (an empty field read as 0, a GPS
+// without a fix, a degrees.minutes conversion that lost its sign), and 0, 0 is at sea, so the land
+// check misses it. Real stations on the equator or the Greenwich meridian exist: a warning to check,
+// never a refusal.
+export function hasZeroCoordinate(latitude: number | null, longitude: number | null): boolean {
+    return latitude === 0 || longitude === 0;
+}
+
 // Without the CTD check (a project without CTD), no sample is counted as missing its CTD file.
 export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: LandMask, ctd_check = true): ProjectStatsMap {
     let nb_samples_without_ctd = 0;
     let nb_coordinates_mismatches = 0;
     let nb_samples_on_land = 0;
+    let nb_samples_with_zero_coordinate = 0;
     const points: ProjectStatsMapSample[] = samples.map(sample => {
         if (ctd_check && !sample.ctd_imported) nb_samples_without_ctd++;
         const both_known = isFinite(sample.sample_latitude) && isFinite(sample.sample_longitude) && isFinite(sample.ctd_latitude) && isFinite(sample.ctd_longitude);
@@ -100,6 +109,8 @@ export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: Lan
         if (coordinates_mismatch) nb_coordinates_mismatches++;
         const on_land = isFinite(sample.latitude) && isFinite(sample.longitude) && isInland(land, sample.latitude, sample.longitude);
         if (on_land) nb_samples_on_land++;
+        const zero_coordinate = hasZeroCoordinate(sample.latitude, sample.longitude);
+        if (zero_coordinate) nb_samples_with_zero_coordinate++;
         return {
             sample_id: sample.sample_id,
             sample_name: sample.sample_name,
@@ -110,9 +121,10 @@ export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: Lan
             use_ctd_coordinates: sample.use_ctd_coordinates,
             coordinates_mismatch,
             on_land,
+            zero_coordinate,
         };
     });
-    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land };
+    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land, nb_samples_with_zero_coordinate };
 }
 
 // The samples whose instrument parameters differ from the most common combination of the project.
@@ -284,7 +296,7 @@ export function buildProjectStatsEcoTaxa(summary: ExploreEcoTaxaSummary, samples
 // What the warnings of the STATS tab are read from: a full statistics response, or only its counts.
 export interface ProjectQcInputs {
     raw_backup: Pick<ProjectStatsRawBackup, "nb_samples_not_backed_up"> | null;
-    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_on_land">;
+    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_on_land" | "nb_samples_with_zero_coordinate">;
     samples: Pick<ProjectStatsSamples, "nb_instrument_parameter_mismatches" | "nb_object_size_mismatches" | "nb_suspicious_dates" | "time_span_over_a_year" | "nb_suspicious_pressures" | "unfiltered_uvp5hd">;
     ecotaxa: Pick<ProjectStatsEcoTaxa, "linked" | "nb_samples_not_imported" | "classification_completed">;
 }
@@ -298,6 +310,7 @@ export function buildProjectQcWarnings(stats: ProjectQcInputs): ProjectQcWarning
     if (stats.map.nb_samples_without_ctd > 0) warnings.push({ code: "samples_without_ctd", nb_samples: stats.map.nb_samples_without_ctd });
     if (stats.map.nb_coordinates_mismatches > 0) warnings.push({ code: "coordinates_mismatches", nb_samples: stats.map.nb_coordinates_mismatches });
     if (stats.map.nb_samples_on_land > 0) warnings.push({ code: "samples_on_land", nb_samples: stats.map.nb_samples_on_land });
+    if (stats.map.nb_samples_with_zero_coordinate > 0) warnings.push({ code: "samples_with_zero_coordinate", nb_samples: stats.map.nb_samples_with_zero_coordinate });
     if (stats.samples.nb_instrument_parameter_mismatches > 0) warnings.push({ code: "instrument_parameter_mismatches", nb_samples: stats.samples.nb_instrument_parameter_mismatches });
     if (stats.samples.nb_object_size_mismatches > 0) warnings.push({ code: "object_size_mismatches", nb_samples: stats.samples.nb_object_size_mismatches });
     if (stats.samples.nb_suspicious_dates > 0) warnings.push({ code: "suspicious_dates", nb_samples: stats.samples.nb_suspicious_dates });

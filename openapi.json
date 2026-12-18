@@ -3081,6 +3081,10 @@
           "on_land": {
             "type": "boolean",
             "description": "The position used is on land (Natural Earth 1:10m land minus its lakes), more than 2 km from the sea or a lake."
+          },
+          "zero_coordinate": {
+            "type": "boolean",
+            "description": "The latitude or the longitude of the position used is 0: most likely a value never filled in, to check."
           }
         },
         "required": [
@@ -3092,7 +3096,8 @@
           "ctd_longitude",
           "use_ctd_coordinates",
           "coordinates_mismatch",
-          "on_land"
+          "on_land",
+          "zero_coordinate"
         ]
       },
       "ProjectStatsMap": {
@@ -3113,13 +3118,18 @@
           "nb_samples_on_land": {
             "type": "integer",
             "description": "Samples whose position used is on land."
+          },
+          "nb_samples_with_zero_coordinate": {
+            "type": "integer",
+            "description": "Samples whose position used has a latitude or a longitude of 0 (probably wrong)."
           }
         },
         "required": [
           "samples",
           "nb_samples_without_ctd",
           "nb_coordinates_mismatches",
-          "nb_samples_on_land"
+          "nb_samples_on_land",
+          "nb_samples_with_zero_coordinate"
         ]
       },
       "ProjectStatsSamples": {
@@ -3463,6 +3473,7 @@
               "samples_without_ctd",
               "coordinates_mismatches",
               "samples_on_land",
+              "samples_with_zero_coordinate",
               "instrument_parameter_mismatches",
               "object_size_mismatches",
               "suspicious_dates",

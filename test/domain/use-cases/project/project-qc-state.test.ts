@@ -9,7 +9,7 @@ const LAND: LandMask = { isOnLand: (latitude, longitude) => Math.abs(latitude - 
 
 const CLEAN: ProjectQcInputs = {
     raw_backup: { nb_samples_not_backed_up: 0 },
-    map: { nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0 },
+    map: { nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0, nb_samples_with_zero_coordinate: 0 },
     samples: { nb_instrument_parameter_mismatches: 0, nb_object_size_mismatches: 0, nb_suspicious_dates: 0, time_span_over_a_year: false, nb_suspicious_pressures: 0, unfiltered_uvp5hd: false },
     ecotaxa: { linked: true, nb_samples_not_imported: 0, classification_completed: true },
 };
@@ -27,7 +27,7 @@ describe("Project QC state builders", () => {
         test("one warning per counter of the STATS tab, in the order of its sections", () => {
             expect(buildProjectQcWarnings({
                 raw_backup: { nb_samples_not_backed_up: 4 },
-                map: { nb_samples_without_ctd: 3, nb_coordinates_mismatches: 2, nb_samples_on_land: 8 },
+                map: { nb_samples_without_ctd: 3, nb_coordinates_mismatches: 2, nb_samples_on_land: 8, nb_samples_with_zero_coordinate: 10 },
                 samples: { nb_instrument_parameter_mismatches: 1, nb_object_size_mismatches: 9, nb_suspicious_dates: 5, time_span_over_a_year: true, nb_suspicious_pressures: 6, unfiltered_uvp5hd: true },
                 ecotaxa: { linked: true, nb_samples_not_imported: 7, classification_completed: false },
             })).toEqual([
@@ -35,6 +35,7 @@ describe("Project QC state builders", () => {
                 { code: "samples_without_ctd", nb_samples: 3 },
                 { code: "coordinates_mismatches", nb_samples: 2 },
                 { code: "samples_on_land", nb_samples: 8 },
+                { code: "samples_with_zero_coordinate", nb_samples: 10 },
                 { code: "instrument_parameter_mismatches", nb_samples: 1 },
                 { code: "object_size_mismatches", nb_samples: 9 },
                 { code: "suspicious_dates", nb_samples: 5 },
@@ -100,6 +101,7 @@ describe("Project QC state builders", () => {
                 clean({ sample_id: 2, ctd_imported: false, max_pressure: null }),
                 clean({ sample_id: 3, sample_latitude: 43.4, sample_longitude: 7.87, ctd_latitude: 44.4, ctd_longitude: 7.87, sampling_utc_date_time: "1990-01-01T00:00:00Z" }),
                 clean({ sample_id: 4, latitude: 45.76, longitude: 4.83, sample_latitude: 45.76, sample_longitude: 4.83 }),
+                clean({ sample_id: 5, latitude: 0, longitude: 0, sample_latitude: 0, sample_longitude: 0 }),
             ];
 
             expect(buildProjectQcState(project, samples, storedOf(samples), true, LAND, NOW)).toEqual({
@@ -110,6 +112,7 @@ describe("Project QC state builders", () => {
                     { code: "samples_without_ctd", nb_samples: 1 },
                     { code: "coordinates_mismatches", nb_samples: 1 },
                     { code: "samples_on_land", nb_samples: 1 },
+                    { code: "samples_with_zero_coordinate", nb_samples: 1 },
                     { code: "suspicious_dates", nb_samples: 1 },
                     { code: "time_span_over_a_year", nb_samples: null },
                     { code: "suspicious_pressures", nb_samples: 1 },

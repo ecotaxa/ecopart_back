@@ -105,12 +105,13 @@ describe("GetProjectStats use case", () => {
             raw_backup: { last_backup_utc_date_time: "2024-07-10T00:00:00.000Z", nb_samples_not_backed_up: 1 },
             map: {
                 samples: [
-                    { sample_id: 1, sample_name: "s1", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
-                    { sample_id: 2, sample_name: "s2", latitude: 45.76, longitude: 4.83, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: true },
+                    { sample_id: 1, sample_name: "s1", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false, zero_coordinate: false },
+                    { sample_id: 2, sample_name: "s2", latitude: 45.76, longitude: 4.83, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: true, zero_coordinate: false },
                 ],
                 nb_samples_without_ctd: 1,
                 nb_coordinates_mismatches: 0,
                 nb_samples_on_land: 1,
+                nb_samples_with_zero_coordinate: 0,
             },
             samples: {
                 sample_types: { depth: 2, time: 0, total: 2 },
@@ -185,7 +186,7 @@ describe("GetProjectStats use case", () => {
         expect(stats.counts).toEqual({ stations: 0, samples: 0, particles: 0, vignettes: 0, exports: 0 });
         expect(stats.privacy).toEqual({ status: "private", oldest_sample_utc_date_time: null, visible_utc_date_time: null, public_utc_date_time: null, open_utc_date_time: null });
         expect(stats.raw_backup).toEqual({ last_backup_utc_date_time: null, nb_samples_not_backed_up: 0 });
-        expect(stats.map).toEqual({ samples: [], nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0 });
+        expect(stats.map).toEqual({ samples: [], nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0, nb_samples_with_zero_coordinate: 0 });
         expect(stats.samples.sample_types).toEqual({ depth: 0, time: 0, total: 0 });
         expect(stats.samples.pressure_range).toBeNull();
         expect(stats.samples.max_pressure_histogram).toEqual([]);

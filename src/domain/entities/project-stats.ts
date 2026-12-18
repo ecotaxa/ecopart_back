@@ -56,6 +56,7 @@ export interface ProjectStatsMapSample {
     use_ctd_coordinates: boolean;             // which of the two the project uses as the sample position
     coordinates_mismatch: boolean;            // both known and more than COORDINATES_MISMATCH_KM apart
     on_land: boolean;                         // the position used is on land, more than LAND_MARGIN_KM from the sea or a lake
+    zero_coordinate: boolean;                 // the latitude or the longitude of the position used is 0: most likely a value never filled in
 }
 
 export interface ProjectStatsMap {
@@ -63,6 +64,7 @@ export interface ProjectStatsMap {
     nb_samples_without_ctd: number;               // 0 when the project disables the CTD check
     nb_coordinates_mismatches: number;
     nb_samples_on_land: number;
+    nb_samples_with_zero_coordinate: number;
 }
 
 export interface ProjectStatsSamples {
@@ -128,6 +130,7 @@ export type ProjectQcWarningCode =
     | "samples_without_ctd"
     | "coordinates_mismatches"
     | "samples_on_land"
+    | "samples_with_zero_coordinate"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"
