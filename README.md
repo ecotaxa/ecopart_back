@@ -415,18 +415,27 @@ To change the delay, set `TASK_LOG_RETENTION_DAYS` in the server's `.env` (a who
 
 The maps of the front draw the Natural Earth 1:50m coast, bundled with the front. It is kilometres off: zoomed in, samples taken near the shore were drawn on land (project 1042, King George Island, December 2026). From 0.5 px per km, the maps draw the OpenStreetMap coast instead, served by `GET /map/land` (levels) and `GET /map/land/:level` (cells). Three levels, a finer one as the zoom grows: 4° cells simplified to 400 m, 1° cells to 50 m, 0.25° cells to 6 m. Format: `src/infra/geography/land-tile-format.ts`.
 
-The tiles are not in the image. They live in `<DATA_STORAGE_FOLDER>/map/land/` (on a server, `data_storage/map/land/` next to the compose file), about 240 MB. A server without them answers 404 on `/map/land` and the maps keep the 1:50m coast at every zoom: nothing breaks.
+The tiles are not in the image. They live in `<DATA_STORAGE_FOLDER>/map/land/` (on a server, `data_storage/map/land/` next to the compose file), about 240 MB.
 
-To install or refresh them (the source is updated daily; the coast barely changes, once a year is plenty), on a machine with this repository:
+**A server builds them itself**, at the first start without them (or with tiles of a format the new version does not read). Once listening, the API downloads the OpenStreetMap land polygons (930 MB from `https://osmdata.openstreetmap.de`: the server needs outgoing HTTPS) next to that folder, builds the tiles in a separate process (a few minutes, about 1 GB of memory), then deletes the zip. Meanwhile `/map/land` answers 404 and the maps keep the 1:50m coast; the tiles are served as soon as they are complete, without a restart. Follow it in the container logs:
+
+```bash
+docker compose logs api | grep "Land tiles:"
+```
+
+A failed download or build is logged and tried again at the next start, nothing else is affected. `LAND_TILES_AUTO_BUILD=false` turns it off; it is off by default with `NODE_ENV=DEV`, where each nodemon restart would cut the download short.
+
+To refresh them (the source is updated daily; the coast barely changes, once a year is plenty), delete `data_storage/map/land/` and restart the container: the maps draw the 1:50m coast for the few minutes of the rebuild. To build them by hand instead (a server without internet access, or no gap), on a machine with this repository:
 
 ```bash
 curl -O https://osmdata.openstreetmap.de/download/land-polygons-split-4326.zip   # 930 MB
 npm run map:build-land -- land-polygons-split-4326.zip ./land                    # about 2 minutes, 1 GB of memory
+ssh <user>@<server> mkdir -p <compose folder>/data_storage/map
 rsync -a --delete ./land/ <user>@<server>:<compose folder>/data_storage/map/land.new/
 ssh <user>@<server> 'cd <compose folder>/data_storage/map && rm -rf land.old && { [ -d land ] && mv land land.old; true; } && mv land.new land && rm -rf land.old'
 ```
 
-No restart is needed: the API reads `manifest.json` at each request and follows a new folder. Without an output folder, `map:build-land` writes into `<DATA_STORAGE_FOLDER>/map/land` of the local `.env`, swapping it in only once complete. Check with `curl -b <cookies> <API_URL>/map/land`: the `version` is the build date. The browsers keep the levels for an hour, then ask for the new cells.
+When `data_storage/` belongs to root, copy into the container instead: `docker compose cp ./land api:/src/data_storage/map/land.new` from the compose folder, then the same swap with `docker compose exec api sh -c '...'` in `/src/data_storage/map`. Without an output folder, `map:build-land` writes into `<DATA_STORAGE_FOLDER>/map/land` of the local `.env`, swapping it in only once complete. Check with `curl -b <cookies> <API_URL>/map/land`: the `version` is the build date. The browsers keep the levels for an hour, then ask for the new cells.
 
 **Licence**: OpenStreetMap data, ODbL. The maps show "© OpenStreetMap contributors" with a link while they draw it, as the licence asks; the tiles served are a derived database under the same licence.
 

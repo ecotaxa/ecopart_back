@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "fs";
 import os from "os";
 import path from "path";
 import { Readable } from "stream";
@@ -7,7 +7,9 @@ import {
     LandTileLevelBuilder, Ring, clipRingToBox, encodeRing, readShapefilePolygons, simplifyRing,
 } from "../../../src/infra/geography/land-tile-builder";
 import { FileLandTileStore } from "../../../src/infra/geography/file-land-tile-store";
+import { buildLandTiles } from "../../../src/infra/geography/land-tile-build";
 import { LAND_TILE_FORMAT, LAND_TILE_LEVELS, LAND_TILE_MANIFEST, LAND_TILE_QUANTIZATION, LandTilesManifestFile } from "../../../src/infra/geography/land-tile-format";
+import { writeZip } from "../../helpers/archives";
 
 const Q = LAND_TILE_QUANTIZATION;
 const ring = (...points: [number, number][]): Ring => Float64Array.from(points.flat());
@@ -200,6 +202,53 @@ describe("Land tiles builder", () => {
             writeFileSync(path.join(folder, LAND_TILE_MANIFEST), JSON.stringify({ ...manifest("x"), format: LAND_TILE_FORMAT + 1 }));
             jest.spyOn(console, "log").mockImplementation(() => undefined);
             expect(await new FileLandTileStore(folder).getManifest()).toBeNull();
+        });
+    });
+
+    describe("built from the downloaded zip", () => {
+        let root: string;
+        let output: string;
+
+        beforeEach(() => {
+            root = mkdtempSync(path.join(os.tmpdir(), "land-build-"));
+            output = path.join(root, "land");
+            mkdirSync(output);
+        });
+
+        afterEach(() => {
+            rmSync(root, { recursive: true, force: true });
+        });
+
+        test("the new tiles replace the folder once complete, dated by the README of the data : ok", async () => {
+            const zip = path.join(root, "land-polygons-split-4326.zip");
+            await writeZip(zip, {
+                "land-polygons-split-4326/README.txt": "Date of the data used is 2026-12-16T01:23:45Z\n",
+                // A whole 1° square of land, clockwise as in a shapefile.
+                "land-polygons-split-4326/land_polygons.shp": shapefile([[[[10, 45], [10, 46], [11, 46], [11, 45]]]]),
+            });
+            writeFileSync(path.join(output, "level-9.bin"), "left by the previous build");
+            const messages: string[] = [];
+
+            await buildLandTiles(zip, output, message => messages.push(message));
+
+            const store = new FileLandTileStore(output);
+            expect((await store.getManifest())?.source_date).toBe("2026-12-16T01:23:45Z");
+            const cells = await store.readCells({ level: 2, x_min: 760, x_max: 763, y_min: 540, y_max: 543 });
+            expect(cells.map(cell => cell.payload)).toEqual(Array(16).fill("1"));
+            expect(existsSync(path.join(output, "level-9.bin"))).toBe(false);
+            expect(existsSync(`${output}.staging`)).toBe(false);
+            expect(messages[messages.length - 1]).toMatch(/^built in \d+ s$/);
+        });
+
+        test("a zip without shapefile leaves the installed tiles as they were, no staging folder : ko", async () => {
+            const zip = path.join(root, "broken.zip");
+            await writeZip(zip, { "README.txt": "no shapefile" });
+            writeFileSync(path.join(output, LAND_TILE_MANIFEST), "{}");
+
+            await expect(buildLandTiles(zip, output, () => undefined)).rejects.toThrow("No .shp file in broken.zip");
+
+            expect(existsSync(path.join(output, LAND_TILE_MANIFEST))).toBe(true);
+            expect(existsSync(`${output}.staging`)).toBe(false);
         });
     });
 });
