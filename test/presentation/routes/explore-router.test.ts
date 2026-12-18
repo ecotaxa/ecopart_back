@@ -70,7 +70,7 @@ class MockGetExploreExportSelection implements GetExploreExportSelectionUseCase 
 
 const PROJECTS: ExploreProjectOption[] = [{ project_id: 1, project_title: "Ligurian profiles", nb_samples: 30 }];
 const MAP: ExploreMapSample[] = [{ sample_id: 1, sample_name: "moose_001", project_id: 1, project_title: "Ligurian profiles", latitude: 43.4, longitude: 7.87, instrument_model: "UVP6LP", privacy_status: "open", is_my_project: false }];
-const SELECTION: ExploreSelectionResponse = { all: { summary: null, projects: [] }, exportable: { summary: null, projects: [] } };
+const SELECTION: ExploreSelectionResponse = { all: { summary: null, projects: [] }, exportable: { summary: null, projects: [] }, classification_pending: 0 };
 const SUMMARY = { categories: ["Copepoda"], classification: { fully_validated: 100, fully_predicted: 0, partially_validated: 0, partially_predicted: 0 }, objects: { total: 30, validated: 30, predicted: 0 }, nb_samples_with_stats: 1, partial: false, nb_samples_pending: 0 };
 const ECOTAXA: ExploreEcoTaxaResponse = { all: SUMMARY, exportable: SUMMARY };
 const IMAGES: ExploreImage[] = [{ object_id: 42, image_url: "https://ecotaxa.obs-vlfr.fr/vault/1/42.jpg", sample_name: "moose_001", depth: 12.5, date: null }];
@@ -81,13 +81,13 @@ const ECOTAXA_GRAPHS: ExploreEcoTaxaGraphs = {
     warnings: ["The objects of 2 samples are being read from EcoTaxa: the curves complete in a moment"], nb_samples_pending: 2,
 };
 const SUBSET = { sample_ids: [1, 4], nb_projects: 1, nb_depth: 2, nb_time: 0, depth_extent_dbar: 1020, instruments: [{ label: "UVP6LP", count: 2 }], nb_ctd: 1, nb_ecotaxa: 0, nb_with_vignettes: 2 };
-const EXPORT_SELECTION: ExploreExportSelection = { nb_samples: 5, binned: SUBSET, archive: { ...SUBSET, sample_ids: [4] }, left_out: { not_allowed: { nb_samples: 2, projects: [] }, not_validated: { nb_samples: 1 } } };
+const EXPORT_SELECTION: ExploreExportSelection = { nb_samples: 5, binned: SUBSET, archive: { ...SUBSET, sample_ids: [4] }, left_out: { not_allowed: { nb_samples: 2, projects: [] }, not_validated: { nb_samples: 1 }, classification_pending: { nb_samples: 0 } } };
 const GRAPHS: ExploreGraphs = { size_classes: "reduced", abundance: EMPTY, biovolume: EMPTY, ctd: EMPTY, ecotaxa: EMPTY, warnings: ["1 sample of private projects is not drawn"], ctd_warnings: [] };
 
 const FILTERS_SENT = { months: ["6"], ctd_only: "true", classification_state: "fully_validated" };
 const FILTERS_PARSED = {
     project_ids: [], instrument_models: [], bounds: null, date_from: null, date_to: null, months: [6], sample_names: [], hour_range: null,
-    pressure_range: null, privacy_statuses: [], my_projects: false, ctd_only: true, ecotaxa_imported_only: false, ecotaxa_exclude_not_living: false,
+    pressure_range: null, privacy_statuses: ["private", "visible", "public", "open"], my_projects: false, ctd_only: true, ecotaxa_imported_only: false, ecotaxa_exclude_not_living: false,
     classification_state: "fully_validated",
 };
 

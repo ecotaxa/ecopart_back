@@ -35,6 +35,7 @@ export interface ExploreSelectionContext {
     projects: Map<number, ExploreProjectContext>;
     samples: ExploreSampleRow[];              // the matching samples, private projects included
     exportable: ExploreSampleRow[];           // those the user may export: project exportable, visual QC validated
+    classification_pending: number;           // samples the classification state filter left out until EcoTaxa is read
 }
 
 export interface ExploreSelectionRepositories {
@@ -45,7 +46,8 @@ export interface ExploreSelectionRepositories {
 }
 
 // Samples whose classification state is asked are decided with EcoTaxa, by the caller.
-export type ClassificationStateFilter = (samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, filters: ExploreFilters) => Promise<ExploreSampleRow[]>;
+// `pending`: samples left out because their EcoTaxa stats are still being read.
+export type ClassificationStateFilter = (samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, filters: ExploreFilters) => Promise<{ samples: ExploreSampleRow[]; pending: number }>;
 
 export const SAMPLE_TYPE_OF_MODE: Record<ExploreMode, "Depth" | "Time" | null> = { depth: "Depth", time: "Time", all: null };
 
@@ -98,7 +100,7 @@ export function projectsMatching(projects: Map<number, ExploreProjectContext>, f
     return all.filter(context => {
         if (filters.project_ids.length > 0 && !filters.project_ids.includes(context.project.project_id)) return false;
         if (filters.instrument_models.length > 0 && !filters.instrument_models.includes(context.project.instrument_model)) return false;
-        if (statuses.size > 0 && !statuses.has(context.privacy) && !(filters.my_projects && context.is_my_project)) return false;
+        if (!statuses.has(context.privacy) && !(filters.my_projects && context.is_my_project)) return false;
         return true;
     });
 }
@@ -136,8 +138,9 @@ export async function resolveExploreSelection(
     // No project-level criterion: no IN list of every project id.
     const project_ids = kept.length === projects.size ? null : kept.map(context => context.project.project_id);
     let samples = await repositories.sampleRepository.getExploreSamples(toSampleQuery(request.mode, request.filters, project_ids));
+    let classification_pending = 0;
     if (request.filters && request.filters.classification_state !== "all") {
-        samples = await classificationStateFilter(samples, projects, request.filters);
+        ({ samples, pending: classification_pending } = await classificationStateFilter(samples, projects, request.filters));
     }
     return {
         mode: request.mode,
@@ -146,5 +149,6 @@ export async function resolveExploreSelection(
         projects,
         samples,
         exportable: samples.filter(sample => isExportable(sample, projects)),
+        classification_pending,
     };
 }

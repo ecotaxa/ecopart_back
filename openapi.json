@@ -1323,7 +1323,8 @@
                 "public",
                 "open"
               ]
-            }
+            },
+            "description": "The privacy statuses kept. Absent: every status. Empty: none, only the projects of `my_projects` when it is true."
           },
           "my_projects": {
             "type": "boolean",
@@ -1756,6 +1757,10 @@
           },
           "exportable": {
             "$ref": "#/components/schemas/ExploreSelection"
+          },
+          "classification_pending": {
+            "type": "integer",
+            "description": "Samples a `classification_state` filter leaves out because their EcoTaxa statistics are still being read in the background: a later call counts them. 0 without that filter."
           }
         }
       },
@@ -1848,6 +1853,15 @@
               "not_validated": {
                 "type": "object",
                 "description": "Samples of exportable projects whose visual QC is not validated.",
+                "properties": {
+                  "nb_samples": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "classification_pending": {
+                "type": "object",
+                "description": "Samples a `classification_state` filter leaves out for now, their EcoTaxa statistics being read in the background.",
                 "properties": {
                   "nb_samples": {
                     "type": "integer"
@@ -5821,7 +5835,7 @@
     "/explore/images": {
       "post": {
         "summary": "Random object images of the Explore selection",
-        "description": "`count` (default 4, at most 12) objects drawn at random among random samples of the\nselection imported in EcoTaxa, among the projects that let the caller see figures, with the\nURL of their image on the EcoTaxa instance. Call again for another draw.\n",
+        "description": "`count` (default 4, at most 12) objects drawn at random among random samples of the\nselection imported in EcoTaxa, among the projects that let the caller see figures, with the\nURL of their image on the EcoTaxa instance. With `filters.ecotaxa_exclude_not_living`, only\nobjects classified under the living taxa (Biota) are drawn. Call again for another draw.\n",
         "tags": [
           "Explore"
         ],

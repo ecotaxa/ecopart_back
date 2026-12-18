@@ -339,15 +339,19 @@ export class ExploreEcoTaxaService {
         return (await this.statsOfEntries(entries, ECOTAXA_SYNC_REFRESH_LIMIT)).stats;
     }
 
-    // The samples whose classification state is the asked one; samples without any stats yet are
-    // left out (they are being read in the background).
-    async filterByClassificationState(samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, filters: ExploreFilters): Promise<ExploreSampleRow[]> {
-        if (filters.classification_state === "all") return samples;
-        const stats = await this.statsOf(samples, projects);
-        return samples.filter(sample => {
-            const stat = stats.get(sample.sample_id);
-            return stat !== undefined && matchesClassificationState(stat, filters.classification_state);
-        });
+    // The samples whose classification state is the asked one. Samples without any stats yet are
+    // left out and counted in `pending`: they are being read in the background.
+    async filterByClassificationState(samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, filters: ExploreFilters): Promise<{ samples: ExploreSampleRow[]; pending: number }> {
+        if (filters.classification_state === "all") return { samples, pending: 0 };
+        const entries = await this.samplesOnInstances(samples, ExploreEcoTaxaService.linksOf(projects));
+        const { stats, pending } = await this.statsOfEntries(entries, ECOTAXA_SYNC_REFRESH_LIMIT);
+        return {
+            samples: samples.filter(sample => {
+                const stat = stats.get(sample.sample_id);
+                return stat !== undefined && matchesClassificationState(stat, filters.classification_state);
+            }),
+            pending,
+        };
     }
 
     private async taxaOf(access: InstanceAccess, taxon_ids: Set<number>): Promise<EcoTaxaTaxon[]> {
@@ -572,7 +576,8 @@ export class ExploreEcoTaxaService {
     // selection without any object costs no call. The stats are the ones EcoPart keeps, read again
     // from EcoTaxa (in batches) when missing or stale, as for the stats tab. A project whose query
     // fails is left for the rest of the request, its other samples would fail the same way.
-    async randomImagesOf(samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, count: number): Promise<ExploreImage[]> {
+    // `exclude_not_living` draws among the objects classified under Biota only, as the EcoTaxa export does.
+    async randomImagesOf(samples: ExploreSampleRow[], projects: Map<number, ExploreProjectContext>, count: number, exclude_not_living = false): Promise<ExploreImage[]> {
         const entries = await this.samplesOnInstances(samples, ExploreEcoTaxaService.linksOf(projects));
         const { stats } = await this.statsOfEntries(entries, ECOTAXA_SYNC_REFRESH_LIMIT);
         const candidates = entries.flatMap(entry => {
@@ -583,22 +588,26 @@ export class ExploreEcoTaxaService {
         // EcoTaxa keeps the depth the instrument wrote, without the offset: legacy EcoPart added it to
         // the object depths of its ZOO products, the images show the same depth as the particle curves.
         const offsets = new Map(samples.map(sample => [sample.sample_id, effectiveDepthOffset(projects.get(sample.project_id)?.project ?? {}, sample) ?? 0]));
+        const living: Record<string, string> = exclude_not_living ? { taxo: String(ECOTAXA_BIOTA_TAXO_ID), taxochild: "Y" } : {};
         const images: ExploreImage[] = [];
         const seen = new Set<number>();
         let calls = 0;
+        let retry: number | null = null;
         while (images.length < count && candidates.length > 0 && calls < count * EXPLORE_IMAGES_CALLS_PER_IMAGE) {
-            const index = Math.floor(this.random() * candidates.length);
+            const index: number = retry ?? Math.floor(this.random() * candidates.length);
+            retry = null;
             const candidate = candidates[index];
             const { entry } = candidate;
             calls++;
             try {
                 const page = await this.throttle.run(() => this.ecotaxaAccountRepository.api_ecotaxa_query_object_set(entry.access.base_url, entry.access.token, entry.ecotaxa_project_id, {
-                    filters: { samples: String(entry.sample.ecotaxa_sample_id) }, fields: IMAGE_FIELDS, window_start: Math.floor(this.random() * candidate.total), window_size: 1,
+                    filters: { samples: String(entry.sample.ecotaxa_sample_id), ...living }, fields: IMAGE_FIELDS, window_start: Math.floor(this.random() * candidate.total), window_size: 1,
                 }));
                 const object_id = page.object_ids[0];
                 if (object_id === undefined) {
-                    // Objects deleted since the stats were read: the next draw uses the count EcoTaxa gave.
-                    if (page.total_ids > 0) candidate.total = page.total_ids;
+                    // Fewer objects than the stats count (deleted since, or not living ones left out): the
+                    // same sample is drawn again within the count EcoTaxa gave, which cannot miss.
+                    if (page.total_ids > 0) { candidate.total = page.total_ids; retry = index; }
                     else candidates.splice(index, 1);
                     continue;
                 }

@@ -117,7 +117,7 @@ export function exploreFilters(overrides: Partial<ExploreFilters> = {}): Explore
         sample_names: [],
         hour_range: null,
         pressure_range: null,
-        privacy_statuses: [],
+        privacy_statuses: ["private", "visible", "public", "open"],
         my_projects: false,
         ctd_only: false,
         ecotaxa_imported_only: false,

@@ -989,7 +989,7 @@ describe("ExploreEcoTaxaService", () => {
         });
 
         test("'all' keeps every sample without asking EcoTaxa", async () => {
-            await expect(service.filterByClassificationState(samples, PROJECTS, exploreFilters({ classification_state: "all" }))).resolves.toBe(samples);
+            await expect(service.filterByClassificationState(samples, PROJECTS, exploreFilters({ classification_state: "all" }))).resolves.toEqual({ samples, pending: 0 });
             expect(ecotaxaAccountRepository.getOneEcoTaxaInstance).toBeCalledTimes(0);
             expect(sampleRepository.getEcoTaxaStats).toBeCalledTimes(0);
             expect(ecotaxaAccountRepository.api_ecotaxa_get_sample_stats).toBeCalledTimes(0);
@@ -997,10 +997,11 @@ describe("ExploreEcoTaxaService", () => {
 
         test("keeps the samples in the asked state, those without stats are left out", async () => {
             const validated = await service.filterByClassificationState(samples, PROJECTS, exploreFilters({ classification_state: "fully_validated" }));
-            expect(validated.map(sample => sample.sample_id)).toEqual([1]);
+            expect(validated.samples.map(sample => sample.sample_id)).toEqual([1]);
+            expect(validated.pending).toBe(0);
 
             const predicted = await service.filterByClassificationState(samples, PROJECTS, exploreFilters({ classification_state: "fully_predicted" }));
-            expect(predicted.map(sample => sample.sample_id)).toEqual([2]);
+            expect(predicted.samples.map(sample => sample.sample_id)).toEqual([2]);
             // The second filter is decided from the stats saved by the first.
             expect(ecotaxaAccountRepository.api_ecotaxa_get_sample_stats).toBeCalledTimes(1);
         });
@@ -1011,9 +1012,22 @@ describe("ExploreEcoTaxaService", () => {
 
             const validated = await service.filterByClassificationState(many, PROJECTS, exploreFilters({ classification_state: "fully_validated" }));
 
-            expect(validated.map(sample => sample.sample_id)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+            expect(validated.samples.map(sample => sample.sample_id)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1));
+            // Every sample has stored stats: none is waiting for EcoTaxa.
+            expect(validated.pending).toBe(0);
             await service.idle();
             expect(batchSizes()).toEqual([50, 50, 50]);
+        });
+
+        test("samples without any stats yet, too many to read now, are left out and counted as pending", async () => {
+            const many = manySamples(150, 1, 1, 10001);
+            for (let id = 1; id <= 40; id++) stored.set(id, storedRow(id, 10000 + id, clock - 2 * DAY, { nb_validated: 10 }));
+
+            const validated = await service.filterByClassificationState(many, PROJECTS, exploreFilters({ classification_state: "fully_validated" }));
+
+            expect(validated.samples.map(sample => sample.sample_id)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+            expect(validated.pending).toBe(110);
+            await service.idle();
         });
     });
 
@@ -1173,16 +1187,33 @@ describe("ExploreEcoTaxaService", () => {
             expect(objectQueries()).toHaveLength(0);
         });
 
-        test("objects deleted since the stats were read: the next draw uses the count EcoTaxa gives : ok", async () => {
+        test("objects deleted since the stats were read: the same sample is drawn again within the count EcoTaxa gives : ok", async () => {
             const sample = imported(1, 1, 9001);
             keep(sample, 250);
             totals["9001"] = 40;
-            randoms = [0, 0.5, 0, 0.5];
+            randoms = [0, 0.5, 0.5];
 
             const images = await service.randomImagesOf([sample], PROJECTS, 1);
 
             expect(images.map(image => image.object_id)).toEqual([9001020]);
             expect(objectQueries().map(call => call[3].window_start)).toEqual([125, 20]);
+        });
+
+        test("not living objects excluded: EcoTaxa is asked the objects under Biota, a draw beyond their count is retried on the same sample : ok", async () => {
+            const [living, other] = [imported(1, 1, 9001), imported(3, 1, 9003)];
+            keep(living, 250);
+            keep(other, 30);
+            // 250 objects, 50 of them living: a first draw at 200 misses, the retry stays on sample 9001.
+            totals["9001"] = 50;
+            randoms = [0, 0.8, 0.5];
+
+            const images = await service.randomImagesOf([living, other], PROJECTS, 1, true);
+
+            expect(images.map(image => image.object_id)).toEqual([9001025]);
+            expect(objectQueries().map(call => [call[3].filters, call[3].window_start])).toEqual([
+                [{ samples: "9001", taxo: "1", taxochild: "Y" }, 200],
+                [{ samples: "9001", taxo: "1", taxochild: "Y" }, 25],
+            ]);
         });
 
         test("a sample emptied since the stats were read is left : ok", async () => {
