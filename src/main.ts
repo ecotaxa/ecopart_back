@@ -155,6 +155,7 @@ import { NodemailerAdapter } from './infra/mailer/nodemailer'
 import { CountriesAdapter } from './infra/countries/country'
 import { NaturalEarthLandMask } from './infra/geography/natural-earth-land-mask'
 import { FileLandTileStore } from './infra/geography/file-land-tile-store'
+import { buildLandTilesIfMissing } from './infra/geography/land-tile-install'
 import MapRouter from './presentation/routers/map-router'
 import { MiddlewareMapValidation } from './presentation/middleware/map-validation'
 import { GetLandTilesManifest } from './domain/use-cases/map/get-land-tiles-manifest'
@@ -219,6 +220,11 @@ const config = {
     NODE_ENV: process.env.NODE_ENV || '',
     ECOTAXA_ALLOW_SELF_SIGNED_CERT: (process.env.ECOTAXA_ALLOW_SELF_SIGNED_CERT || '').toLowerCase() === 'true',
     ECOTAXA_TOKEN_ENCRYPTION_KEY: process.env.ECOTAXA_TOKEN_ENCRYPTION_KEY || '',
+    // Missing map land tiles are downloaded (930 MB) and built at startup. Off by default with NODE_ENV=DEV:
+    // each nodemon restart would cut the download short.
+    LAND_TILES_AUTO_BUILD: process.env.LAND_TILES_AUTO_BUILD
+        ? process.env.LAND_TILES_AUTO_BUILD.toLowerCase() === 'true'
+        : process.env.NODE_ENV !== 'DEV',
 
     GENERIC_ECOTAXA_ACCOUNT_EMAIL: process.env.GENERIC_ECOTAXA_ACCOUNT_EMAIL || '',
     TEST_MAIL_DEFAULT_RECIPIENT: process.env.TEST_MAIL_DEFAULT_RECIPIENT || '',
@@ -557,8 +563,9 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new GetExploreEcoTaxaGraphs(explore_repositories, explore_ecotaxa, explore_particle_bins),
         new GetExploreExportSelection(explore_repositories, explore_ecotaxa),
     ))
-    // The OpenStreetMap coastline the maps draw once zoomed in, built by `npm run map:build-land` (README).
-    const land_tile_store = new FileLandTileStore(path.join(config.DATA_STORAGE_FOLDER, 'map', 'land'))
+    // The OpenStreetMap coastline the maps draw once zoomed in, built at startup when missing (README).
+    const land_tiles_folder = path.join(config.DATA_STORAGE_FOLDER, 'map', 'land')
+    const land_tile_store = new FileLandTileStore(land_tiles_folder)
     server.use("/map", MapRouter(
         new MiddlewareAuthCookie(jwtAdapter, config.ACCESS_TOKEN_SECRET, config.REFRESH_TOKEN_SECRET),
         new MiddlewareMapValidation(),
@@ -572,6 +579,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     server.use(errorHandler)
 
     server.listen(config.PORT_LOCAL, () => console.log("Running on ", config.BASE_URL_LOCAL, config.PORT_LOCAL))
+
+    if (config.LAND_TILES_AUTO_BUILD) void buildLandTilesIfMissing(land_tile_store, land_tiles_folder)
 
 })().catch((error) => {
     // Configuration, database or migration failure: exit so the container restarts and the failure is visible

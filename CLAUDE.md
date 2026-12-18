@@ -37,7 +37,7 @@ npm run migrate:up / :down / :status
 npm run openapi:generate # regenerate openapi.json from router annotations
 npm run openapi:validate # validate openapi.json
 npx ts-node tools/buildLakes.ts    # rebuild src/infra/geography/data/ne-10m-lakes.json (rarely)
-npm run map:build-land -- <osm zip> [out]  # build the OpenStreetMap land tiles of the maps (README, Map land tiles)
+npm run map:build-land -- <osm zip> [out]  # build the map land tiles by hand (a server builds them at startup, README)
 ```
 
 Type-check after every change with `npx tsc --noEmit`. The IDE LSP can report stale
@@ -69,7 +69,7 @@ transient hints.
 | `NODE_ENV` | `DEV` or `PROD` (see above). Not Express's `production`. |
 | `PORT_LOCAL`, `BASE_URL_LOCAL`, `API_URL` | Listening port, local base URL, public API URL (used in e-mails and task results). |
 | `DBSOURCE_FOLDER`, `DBSOURCE_NAME` | SQLite file. |
-| `DATA_STORAGE_FOLDER` | Root of everything persistent: `tasks/<task_id>/`, `migrations.log`, `map/land/` (land tiles, installed by hand, README). |
+| `DATA_STORAGE_FOLDER` | Root of everything persistent: `tasks/<task_id>/`, `migrations.log`, `map/land/` (land tiles, built at startup when missing, README). |
 | `DATA_STORAGE_FS_STORAGE` | Imported sample files: `<project_id>/<sample_name>/` (raw files, `pivot/<sample>_Particule.zip`), `<project_id>/l0b_backup/`. |
 | `DATA_STORAGE_IMPORT` | Import sources; the import browser lists `remote/` (symlinks allowed, README). |
 | `DATA_STORAGE_EXPORT` | FTP export folder: `<task_id>/` per export copied there, removed with its task. |
@@ -79,6 +79,7 @@ transient hints.
 | `ECOTAXA_ALLOW_SELF_SIGNED_CERT` | Only for a local EcoTaxa. Implied by `NODE_ENV=DEV`. |
 | `TEST_MAIL_DEFAULT_RECIPIENT`, `MAIL_*` | Mail diversion outside PROD, SMTP transport. |
 | `ENABLE_SWAGGER` | `false` disables `/api-docs`. |
+| `LAND_TILES_AUTO_BUILD` | Missing map land tiles downloaded (930 MB) and built at startup. Empty = on, except with `NODE_ENV=DEV`. |
 | `APP_VERSION` | Set by the Docker build from the git tag. Never set it by hand. |
 
 ## Architecture: layers, roles, dependency rule
@@ -166,6 +167,8 @@ root). There is no DI container.
 6. EcoTaxa token cipher built, tokens stored in clear encrypted if a key is set.
 7. Rate limits, routers, then the Explore EcoTaxa sweeper; `notFoundHandler` and `errorHandler`
    last so that every answer is JSON.
+8. Once listening: missing map land tiles are downloaded and built in a child process
+   (`buildLandTilesIfMissing`), so that the API keeps answering and its memory stays small.
 Unhandled promise rejections are logged, never fatal: a crash would interrupt every running task.
 
 ### Adding a feature end-to-end (checklist)
@@ -256,7 +259,7 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   read the objects of each sample once, in the background, into `sample_ecotaxa_histogram` (5 m
   bins, offset included), read again when the stats counts or the offset change and every week.
 - **Map coast**: the front maps draw the bundled Natural Earth 1:50m coast, then, from 0.5 px/km,
-  the OpenStreetMap land tiles served by `GET /map/land` (built offline, README). The "samples on
+  the OpenStreetMap land tiles served by `GET /map/land` (built at startup when missing, README). The "samples on
   land" warning still uses Natural Earth 1:10m with a 2 km margin (`natural-earth-land-mask.ts`).
 - **EcoTaxa**: every call to EcoTaxa lives in `domain/repositories/ecotaxa_account-repository.ts`
   (`fetchWithAgent`); **the front never calls EcoTaxa itself**, it goes through this API. Users
@@ -314,7 +317,8 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   events go to the task log, not the console.
 - **External HTTP**: `node-fetch` v3 (ESM). EcoTaxa through `fetchWithAgent` only, nowhere else; EDMO
   (organisation directory, public SPARQL endpoint, no credentials) through `infra/edmo/edmo.ts` only;
-  ROR (Research Organization Registry, public REST API v2, no credentials) through `infra/ror/ror.ts` only.
+  ROR (Research Organization Registry, public REST API v2, no credentials) through `infra/ror/ror.ts` only;
+  the OpenStreetMap land polygons (download at startup) through `infra/geography/land-tile-install.ts` only.
 - Comments explain a why or a non-obvious constraint, never restate the code. Prefer minimal,
   targeted changes.
 
