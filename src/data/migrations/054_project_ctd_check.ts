@@ -4,7 +4,7 @@ import { SQLiteDatabaseWrapper } from "../interfaces/data-sources/database-wrapp
 // A project option of the quality checks, like the time duration check: the STATS tab warns about the
 // samples without a CTD file unless the project disables it (a project without any CTD). On by default.
 export const migration: Migration = {
-    id: "053_project_ctd_check",
+    id: "054_project_ctd_check",
 
     async up(db: SQLiteDatabaseWrapper): Promise<void> {
         const rows = await new Promise<{ name: string }[]>((resolve, reject) =>

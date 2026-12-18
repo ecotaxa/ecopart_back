@@ -2,7 +2,7 @@ import sqlite3 from "sqlite3";
 import fs from "fs";
 
 import { SQLiteDatabaseWrapper } from "../../../src/data/interfaces/data-sources/database-wrapper";
-import { migration } from "../../../src/data/migrations/053_project_ctd_check";
+import { migration } from "../../../src/data/migrations/054_project_ctd_check";
 
 const TEST_DB = "TEST_DB_PROJECT_CTD_CHECK_MIGRATION";
 
@@ -31,7 +31,7 @@ afterEach(async () => {
 
 const columns = async () => (await allSQL<{ name: string }>(wrapper(), "PRAGMA table_info(project);")).map(column => column.name);
 
-describe("053_project_ctd_check", () => {
+describe("054_project_ctd_check", () => {
     test("adds the CTD check, on for the existing projects", async () => {
         await migration.up(wrapper());
 
