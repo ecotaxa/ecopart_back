@@ -177,6 +177,11 @@ describe("Explore selection", () => {
             expect(ids(projectsMatching(contexts, exploreFilters({ privacy_statuses: ["private"] })))).toEqual([2]);
         });
 
+        test("no status checked: only my projects with 'My projects', otherwise none", () => {
+            expect(ids(projectsMatching(contexts, exploreFilters({ privacy_statuses: [], my_projects: true })))).toEqual([1, 2]);
+            expect(ids(projectsMatching(contexts, exploreFilters({ privacy_statuses: [], my_projects: false })))).toEqual([]);
+        });
+
         test("'My projects' keeps a private project of mine even when 'private' is unchecked", () => {
             expect(ids(projectsMatching(contexts, exploreFilters({ privacy_statuses: ["visible"], my_projects: true })))).toEqual([1, 2, 3]);
             expect(ids(projectsMatching(contexts, exploreFilters({ privacy_statuses: ["visible"], my_projects: false })))).toEqual([3]);
@@ -241,7 +246,7 @@ describe("Explore selection", () => {
 
         beforeEach(() => {
             jest.spyOn(sampleRepository, "getExploreSamples").mockResolvedValue(samples);
-            classificationStateFilter = jest.fn(async (rows: ExploreSampleRow[]) => rows.filter(sample => sample.sample_id !== 4));
+            classificationStateFilter = jest.fn(async (rows: ExploreSampleRow[]) => ({ samples: rows.filter(sample => sample.sample_id !== 4), pending: 1 }));
         });
 
         test("no project criterion: no list of project ids is sent to the data source", async () => {
@@ -277,12 +282,14 @@ describe("Explore selection", () => {
             const all = await resolveExploreSelection(repositories, logged(CAROL.user_id), { mode: "depth", filters: exploreFilters({ classification_state: "all" }) }, classificationStateFilter);
             expect(classificationStateFilter).toBeCalledTimes(0);
             expect(all.samples).toHaveLength(5);
+            expect(all.classification_pending).toBe(0);
 
             const filters = exploreFilters({ classification_state: "fully_validated" });
             const validated = await resolveExploreSelection(repositories, logged(CAROL.user_id), { mode: "depth", filters }, classificationStateFilter);
             expect(classificationStateFilter).toBeCalledTimes(1);
             expect(classificationStateFilter).toBeCalledWith(samples, validated.projects, filters);
             expect(validated.samples.map(sample => sample.sample_id)).toEqual([1, 2, 3, 5]);
+            expect(validated.classification_pending).toBe(1);
         });
 
         test("exportable: validated samples of the projects the user may export", async () => {

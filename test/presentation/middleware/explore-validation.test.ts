@@ -12,7 +12,7 @@ const DEFAULTS = {
     sample_names: [],
     hour_range: null,
     pressure_range: null,
-    privacy_statuses: [],
+    privacy_statuses: ["private", "visible", "public", "open"],
     my_projects: false,
     ctd_only: false,
     ecotaxa_imported_only: false,
@@ -28,6 +28,11 @@ describe("parseExploreFilters", () => {
 
     test("an empty object: no constraint", () => {
         expect(parseExploreFilters({})).toEqual(DEFAULTS);
+    });
+
+    test("privacy statuses: absent keeps every status, an empty list keeps none", () => {
+        expect(parseExploreFilters({ privacy_statuses: null })?.privacy_statuses).toEqual(["private", "visible", "public", "open"]);
+        expect(parseExploreFilters({ privacy_statuses: [] })?.privacy_statuses).toEqual([]);
     });
 
     test("a full selection, as the front sends it", () => {

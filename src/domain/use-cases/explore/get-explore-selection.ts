@@ -15,6 +15,7 @@ export class GetExploreSelection implements GetExploreSelectionUseCase {
         return {
             all: buildExploreSelection(selection.samples, selection.projects, selection.user),
             exportable: buildExploreSelection(selection.exportable, selection.projects, selection.user),
+            classification_pending: selection.classification_pending,
         };
     }
 }

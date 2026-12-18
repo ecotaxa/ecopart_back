@@ -14,6 +14,6 @@ export class GetExploreImages implements GetExploreImagesUseCase {
         if (!Number.isInteger(count) || count < 1 || count > EXPLORE_IMAGES_MAX) throw new Error(`count must be between 1 and ${EXPLORE_IMAGES_MAX}`);
         const selection = await resolveExploreSelection(this.repositories, current_user, request, (samples, projects, filters) => this.ecotaxa.filterByClassificationState(samples, projects, filters));
         const allowed = selection.samples.filter(sample => selection.projects.get(sample.project_id)?.can_figures);
-        return this.ecotaxa.randomImagesOf(allowed, selection.projects, count);
+        return this.ecotaxa.randomImagesOf(allowed, selection.projects, count, request.filters?.ecotaxa_exclude_not_living ?? false);
     }
 }

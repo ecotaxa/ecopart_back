@@ -94,7 +94,7 @@ describe("Explore use cases", () => {
         });
 
         test("a classification state is decided with EcoTaxa", async () => {
-            jest.spyOn(ecotaxa, "filterByClassificationState").mockResolvedValue([SAMPLES[2]]);
+            jest.spyOn(ecotaxa, "filterByClassificationState").mockResolvedValue({ samples: [SAMPLES[2]], pending: 0 });
             const filters = exploreFilters({ classification_state: "fully_predicted" });
 
             const points = await new GetExploreMap(repositories, ecotaxa).execute(null, { mode: "time", filters });
@@ -134,6 +134,16 @@ describe("Explore use cases", () => {
 
             expect(response.exportable.projects.map(row => row.project_id)).toEqual([2, 1]);
             expect(response.exportable.summary?.counts.samples).toBe(2);
+            expect(response.classification_pending).toBe(0);
+        });
+
+        test("a classification state : ok, the samples still read from EcoTaxa are counted apart", async () => {
+            jest.spyOn(ecotaxa, "filterByClassificationState").mockResolvedValue({ samples: [SAMPLES[0]], pending: 2 });
+
+            const response = await new GetExploreSelection(repositories, ecotaxa).execute({ user_id: CAROL.user_id }, { mode: "depth", filters: exploreFilters({ classification_state: "fully_validated" }) });
+
+            expect(response.all.summary?.counts.samples).toBe(1);
+            expect(response.classification_pending).toBe(2);
         });
     });
 
@@ -157,6 +167,16 @@ describe("Explore use cases", () => {
             expect(response.left_out.not_allowed.nb_samples).toBe(1);
             expect(response.left_out.not_allowed.projects.map(row => [row.project_id, row.nb_selected_samples, row.contact])).toEqual([[2, 1, { user_name: ALICE.user_name, email: ALICE.email }]]);
             expect(response.left_out.not_validated).toEqual({ nb_samples: 1 });
+            expect(response.left_out.classification_pending).toEqual({ nb_samples: 0 });
+        });
+
+        test("a classification state : ok, the samples still read from EcoTaxa are given apart", async () => {
+            jest.spyOn(ecotaxa, "filterByClassificationState").mockResolvedValue({ samples: [SAMPLES[0]], pending: 3 });
+
+            const response = await new GetExploreExportSelection(repositories, ecotaxa).execute({ user_id: CAROL.user_id }, { mode: "depth", filters: exploreFilters({ classification_state: "fully_predicted" }) });
+
+            expect(response.binned.sample_ids).toEqual([1]);
+            expect(response.left_out.classification_pending).toEqual({ nb_samples: 3 });
         });
 
         test("a member : ok, the archive of the projects they belong to", async () => {
@@ -174,7 +194,7 @@ describe("Explore use cases", () => {
             expect(response.binned.instruments).toEqual([{ label: "UVP5HD", count: 1 }, { label: "UVP6LP", count: 1 }]);
             expect(response.binned.depth_extent_dbar).toBe(1022);
             expect(response.archive).toEqual(response.binned);
-            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 1 } });
+            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 1 }, classification_pending: { nb_samples: 0 } });
         });
 
         test("a public project open to a user without privilege : ok for the binned export, not for the archive", async () => {
@@ -184,7 +204,7 @@ describe("Explore use cases", () => {
 
             expect(response.binned.sample_ids).toEqual([9]);
             expect(response.archive.sample_ids).toEqual([]);
-            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 0 } });
+            expect(response.left_out).toEqual({ not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 0 }, classification_pending: { nb_samples: 0 } });
         });
 
         test("a user who cannot be used : ko, nothing is read", async () => {
@@ -258,7 +278,7 @@ describe("Explore use cases", () => {
 
             await expect(new GetExploreImages(repositories, ecotaxa).execute(null, { mode: "depth", filters: null })).resolves.toEqual(images);
             // Sample 3 belongs to the private project.
-            expect(ecotaxa.randomImagesOf).toBeCalledWith([SAMPLES[0], SAMPLES[1]], expect.any(Map), EXPLORE_IMAGES_DEFAULT);
+            expect(ecotaxa.randomImagesOf).toBeCalledWith([SAMPLES[0], SAMPLES[1]], expect.any(Map), EXPLORE_IMAGES_DEFAULT, false);
         });
 
         test("a manager also gets images of the private project", async () => {
@@ -266,7 +286,7 @@ describe("Explore use cases", () => {
 
             await new GetExploreImages(repositories, ecotaxa).execute({ user_id: ALICE.user_id }, { mode: "depth", filters: null });
 
-            expect(ecotaxa.randomImagesOf).toBeCalledWith(SAMPLES, expect.any(Map), EXPLORE_IMAGES_DEFAULT);
+            expect(ecotaxa.randomImagesOf).toBeCalledWith(SAMPLES, expect.any(Map), EXPLORE_IMAGES_DEFAULT, false);
         });
 
         test("draws the asked number of images", async () => {
@@ -274,7 +294,15 @@ describe("Explore use cases", () => {
 
             await new GetExploreImages(repositories, ecotaxa).execute(null, { mode: "depth", filters: null, count: 12 });
 
-            expect(ecotaxa.randomImagesOf).toBeCalledWith([SAMPLES[0], SAMPLES[1]], expect.any(Map), 12);
+            expect(ecotaxa.randomImagesOf).toBeCalledWith([SAMPLES[0], SAMPLES[1]], expect.any(Map), 12, false);
+        });
+
+        test("\"Exclude not living categories\" draws living objects only", async () => {
+            jest.spyOn(ecotaxa, "randomImagesOf").mockResolvedValue(images);
+
+            await new GetExploreImages(repositories, ecotaxa).execute(null, { mode: "depth", filters: exploreFilters({ ecotaxa_exclude_not_living: true }) });
+
+            expect(ecotaxa.randomImagesOf).toBeCalledWith([SAMPLES[0], SAMPLES[1]], expect.any(Map), EXPLORE_IMAGES_DEFAULT, true);
         });
 
         test.each([0, 13, 2.5])("count %p is refused before anything is read", async (count) => {

@@ -281,7 +281,7 @@ describe("GetExploreGraphs", () => {
     });
 
     test("the classification state is decided with EcoTaxa before drawing", async () => {
-        jest.spyOn(ecotaxa, "filterByClassificationState").mockImplementation(async (rows) => rows.filter(row => row.sample_id === 3));
+        jest.spyOn(ecotaxa, "filterByClassificationState").mockImplementation(async (rows) => ({ samples: rows.filter(row => row.sample_id === 3), pending: 0 }));
         const filters = exploreFilters({ classification_state: "fully_validated" });
 
         await useCase.execute({ user_id: CAROL.user_id }, { mode: "depth", filters });
