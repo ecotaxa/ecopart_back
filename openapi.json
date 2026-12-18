@@ -1315,7 +1315,7 @@
             },
             "minItems": 2,
             "maxItems": 2,
-            "description": "Pressure range (dbar) the sample must partially cover."
+            "description": "Pressure range (dbar): keeps the samples whose measured pressures, from the lowest to the highest, overlap it, depth profiles and time series alike. Their data stay whole: graphs and exports are not cut to the range."
           },
           "privacy_statuses": {
             "type": "array",

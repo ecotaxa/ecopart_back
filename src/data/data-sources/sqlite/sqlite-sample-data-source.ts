@@ -521,9 +521,11 @@ export class SQLiteSampleDataSource implements SampleDataSource {
             params.push(from, to);
         }
         if (query.pressure_range) {
-            // A sample covers [0, max_pressure]: it is kept when that overlaps the range.
-            clauses.push("sample.max_pressure IS NOT NULL AND sample.max_pressure >= (?)");
-            params.push(query.pressure_range[0]);
+            // A sample has measurements from min_pressure to max_pressure (from the surface while its particle
+            // statistics have not computed min_pressure yet): kept when that span overlaps the range. Its data
+            // stay whole, the graphs and exports are not cut to the range.
+            clauses.push("sample.max_pressure IS NOT NULL AND sample.max_pressure >= (?) AND COALESCE(sample.min_pressure, 0) <= (?)");
+            params.push(query.pressure_range[0], query.pressure_range[1]);
         }
         if (query.ctd_only) clauses.push("sample.ctd_imported = 1");
         if (query.ecotaxa_imported_only) clauses.push("sample.ecotaxa_sample_imported = 1");

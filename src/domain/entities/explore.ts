@@ -30,7 +30,7 @@ export interface ExploreFilters {
     months: number[];                         // 1-12, whatever the year
     sample_names: string[];                   // fragments, any of them
     hour_range: [number, number] | null;      // hours of the day, UTC (0-24)
-    pressure_range: [number, number] | null;  // dbar, kept when the sample partially covers it
+    pressure_range: [number, number] | null;  // dbar: samples with measurements in the range, kept whole
     privacy_statuses: ProjectPrivacyLevel[];  // the statuses kept: empty keeps none (only "My projects", if checked)
     my_projects: boolean;                     // also keep the projects the user is a member or manager of
     ctd_only: boolean;
