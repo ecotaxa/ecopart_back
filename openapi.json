@@ -2410,6 +2410,18 @@
           "name": {
             "type": "string",
             "example": "Laboratoire d’Océanographie de Villefranche"
+          },
+          "country_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Country of the organisation in ROR, to tell apart organisations of the same name",
+            "example": "France"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "City of the organisation in ROR",
+            "example": "Villefranche-sur-Mer"
           }
         }
       },
@@ -7427,7 +7439,7 @@
     "/organisations/ror": {
       "get": {
         "summary": "Search organisations in ROR",
-        "description": "Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search\non names, acronyms and aliases; its first 20 matches, sorted by name), or the one with the ROR id\n(or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.\n",
+        "description": "Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search\non names, acronyms and aliases; its first 20 matches, the exact name first), or the one with the ROR id\n(or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -11473,6 +11485,82 @@
           },
           "500": {
             "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/organisations/ror": {
+      "get": {
+        "summary": "Search ROR for an organisation name",
+        "description": "ROR organisations matching the text typed in an organisation field (sign-up, profile, new\nuser), for when none of the known organisations matches: its first 20 matches, the exact name\nfirst. Saving the official ROR name gives the organisation its ROR id. No login needed; all\nthe callers share one limit of requests per minute, to keep within ROR's own limit.\n",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching ROR organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RorOrganisation"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or too short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many searches, try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ROR cannot be reached (down, too slow or answering an error).",
             "content": {
               "application/json": {
                 "schema": {

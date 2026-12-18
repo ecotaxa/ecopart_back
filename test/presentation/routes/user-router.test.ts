@@ -18,7 +18,7 @@ import { MiddlewareAuth } from "../../../src/presentation/interfaces/middleware/
 import { IMiddlewareUserValidation } from "../../../src/presentation/interfaces/middleware/user-validation";
 
 import { Request, Response, NextFunction } from "express";
-import { MockCreateUserUseCase, MockMigrateUsersUseCase, MockResendMigrationEmailsUseCase, MockLoginEcotaxaAccountUseCase, MockLogoutEcotaxaAccountUseCase, MockSearchEcotaxaAccountsUseCase, MockSearchUsersUseCase, MockUpdateUserUseCase, MockValidUserUseCase, MockListOrganisationsUseCase, MockListEcotaxaAccountProjectsUseCase, MockRefreshEcotaxaAccountUseCase } from "../../mocks/user-mock";
+import { MockCreateUserUseCase, MockMigrateUsersUseCase, MockResendMigrationEmailsUseCase, MockLoginEcotaxaAccountUseCase, MockLogoutEcotaxaAccountUseCase, MockSearchEcotaxaAccountsUseCase, MockSearchUsersUseCase, MockUpdateUserUseCase, MockValidUserUseCase, MockListOrganisationsUseCase, MockListEcotaxaAccountProjectsUseCase, MockRefreshEcotaxaAccountUseCase, MockSuggestRorOrganisationsUseCase } from "../../mocks/user-mock";
 import { ListEcotaxaAccountProjectsUseCase } from "../../../src/domain/interfaces/use-cases/ecotaxa_account/list-ecotaxa_account-projects";
 import { RefreshEcotaxaAccountUseCase } from "../../../src/domain/interfaces/use-cases/ecotaxa_account/refresh-ecotaxa_account";
 import { MiddlewareAuthValidation } from "../../../src/presentation/middleware/auth-validation";
@@ -75,6 +75,7 @@ class MockMiddlewareUserValidation implements IMiddlewareUserValidation {
     rulesUserResponseModel = []
     rulesGetUsers = []
     rulesGetEcotaxaAccounts = []
+    rulesSuggestRorOrganisations = []
 }
 
 describe("User Router", () => {
@@ -113,7 +114,7 @@ describe("User Router", () => {
         mockListEcotaxaAccountProjectsUseCase = new MockListEcotaxaAccountProjectsUseCase()
         mockRefreshEcotaxaAccountUseCase = new MockRefreshEcotaxaAccountUseCase()
 
-        server.use("/users", UserRouter(mockMiddlewareAuth, mockMiddlewareUserValidation, mockMiddlewareAuthValidation, mockCreateUserUseCase, mockMigrateUsersUseCase, mockResendMigrationEmailsUseCase, mockUpdateUserUseCase, mockValidUserUseCase, mockDeleteUserUseCase, mockLoginEcotaxaAccountUseCase, mockLogoutEcotaxaAccountUseCase, mockSearchUsersUseCase, mockSearchEcotaxaAccountsUseCase, mockListOrganisationsUseCase, mockListEcotaxaAccountProjectsUseCase, mockRefreshEcotaxaAccountUseCase))
+        server.use("/users", UserRouter(mockMiddlewareAuth, mockMiddlewareUserValidation, mockMiddlewareAuthValidation, mockCreateUserUseCase, mockMigrateUsersUseCase, mockResendMigrationEmailsUseCase, mockUpdateUserUseCase, mockValidUserUseCase, mockDeleteUserUseCase, mockLoginEcotaxaAccountUseCase, mockLogoutEcotaxaAccountUseCase, mockSearchUsersUseCase, mockSearchEcotaxaAccountsUseCase, mockListOrganisationsUseCase, mockListEcotaxaAccountProjectsUseCase, mockRefreshEcotaxaAccountUseCase, new MockSuggestRorOrganisationsUseCase()))
     })
 
     beforeEach(() => {

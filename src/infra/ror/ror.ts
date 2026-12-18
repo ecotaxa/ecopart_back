@@ -36,12 +36,37 @@ export function rorNames(item: any): string[] {
     return names;
 }
 
-// The id and display name of an active ROR item, null when not usable
+// The id, display name and place of an active ROR item, null when not usable
 export function rorOrganisation(item: any): RorOrganisationModel | null {
     const ror_id = typeof item?.id === "string" ? item.id.replace(ROR_URL, "") : "";
     if (!isRorId(ror_id) || (item.status ?? "active") !== "active") return null;
     const names = rorNames(item);
-    return names.length > 0 ? { ror_id, name: names[0] } : null;
+    if (names.length === 0) return null;
+    const place = Array.isArray(item.locations) ? item.locations[0]?.geonames_details : undefined;
+    const text = (value: unknown): string | null => typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+    return { ror_id, name: names[0], country_name: text(place?.country_name), city: text(place?.name) };
+}
+
+// The organisations of ROR's search answer, best first: one named exactly as searched, then one with
+// this acronym or whose name starts with the searched text, then the others in ROR's relevance order.
+// Sorted by name, the exact match could come after a dozen others ("Institut de la Mer de Villefranche"
+// 5th, behind "AMURE…" and "Ifremer").
+export function rorSearchResults(items: any[], name_part: string): RorOrganisationModel[] {
+    const wanted = organisationNameKey(name_part);
+    const rank = (item: any): number => {
+        const names = rorNames(item).map(organisationNameKey);
+        if (names.includes(wanted)) return 0;
+        const acronyms = (Array.isArray(item?.names) ? item.names : [])
+            .filter((name: any) => Array.isArray(name?.types) && name.types.includes("acronym") && typeof name.value === "string")
+            .map((name: any) => organisationNameKey(name.value));
+        if (acronyms.includes(wanted) || names.some(name => name.startsWith(wanted))) return 1;
+        return 2;
+    };
+    return items
+        .map((item, index) => ({ organisation: rorOrganisation(item), rank: rank(item), index }))
+        .filter((found): found is { organisation: RorOrganisationModel, rank: number, index: number } => found.organisation !== null)
+        .sort((a, b) => a.rank - b.rank || a.index - b.index)
+        .map(found => found.organisation);
 }
 
 export class RorAdapter implements RorWrapper {
@@ -49,10 +74,7 @@ export class RorAdapter implements RorWrapper {
     async search(name_part: string): Promise<RorOrganisationModel[]> {
         const part = name_part.trim();
         if (part.length < ROR_MIN_SEARCH_LENGTH) return [];
-        return this.items(await this.query({ query: rorQueryText(part) }))
-            .map(rorOrganisation)
-            .filter((organisation): organisation is RorOrganisationModel => organisation !== null)
-            .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+        return rorSearchResults(this.items(await this.query({ query: rorQueryText(part) })), part);
     }
 
     async findByName(name: string): Promise<RorOrganisationModel[]> {

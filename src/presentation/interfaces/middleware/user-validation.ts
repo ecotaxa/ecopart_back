@@ -10,6 +10,7 @@ export interface IMiddlewareUserValidation {
     rulesUserUpdateModel: ((Middleware & ContextRunner) | ((req: Request, res: Response, next: NextFunction) => Response | undefined))[]
     rulesLogoutEcoTaxaAccount: ((Middleware & ContextRunner) | ((req: Request, res: Response, next: NextFunction) => Response | undefined))[]
     rulesListEcotaxaAccountProjects: ((Middleware & ContextRunner) | ((req: Request, res: Response, next: NextFunction) => Response | undefined))[]
+    rulesSuggestRorOrganisations: ((Middleware & ContextRunner) | ((req: Request, res: Response, next: NextFunction) => Response | undefined))[]
 }
 
 

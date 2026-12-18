@@ -21,7 +21,7 @@ import { MiddlewareUserValidation } from "../../../src/presentation/middleware/u
 import { CountriesAdapter } from "../../../src/infra/countries/country";
 import { SearchInfo } from "../../../src/domain/entities/search";
 
-import { MockCreateUserUseCase, MockMigrateUsersUseCase, MockResendMigrationEmailsUseCase, MockDeleteUserUseCase, MockListOrganisationsUseCase, MockLoginEcotaxaAccountUseCase, MockLogoutEcotaxaAccountUseCase, MockMiddlewareAuth, MockSearchEcotaxaAccountsUseCase, MockSearchUsersUseCase, MockUpdateUserUseCase, MockValidUserUseCase, MockListEcotaxaAccountProjectsUseCase, MockRefreshEcotaxaAccountUseCase } from "../../mocks/user-mock";
+import { MockCreateUserUseCase, MockMigrateUsersUseCase, MockResendMigrationEmailsUseCase, MockDeleteUserUseCase, MockListOrganisationsUseCase, MockLoginEcotaxaAccountUseCase, MockLogoutEcotaxaAccountUseCase, MockMiddlewareAuth, MockSearchEcotaxaAccountsUseCase, MockSearchUsersUseCase, MockUpdateUserUseCase, MockValidUserUseCase, MockListEcotaxaAccountProjectsUseCase, MockRefreshEcotaxaAccountUseCase, MockSuggestRorOrganisationsUseCase } from "../../mocks/user-mock";
 import { MigrateUsersUseCase } from "../../../src/domain/interfaces/use-cases/user/migrate-users";
 import { ResendMigrationEmailsUseCase } from "../../../src/domain/interfaces/use-cases/user/resend-migration-emails";
 import { MiddlewareAuthValidation } from "../../../src/presentation/middleware/auth-validation";
@@ -45,6 +45,7 @@ describe("User Router", () => {
     let mockSearchEcotaxaAccountsUseCase: SearchEcotaxaAccountsUseCase;
     let mockListOrganisationsUseCase: ListOrganisationsUseCase;
     let mockListEcotaxaAccountProjectsUseCase: MockListEcotaxaAccountProjectsUseCase;
+    const mockSuggestRorOrganisationsUseCase = new MockSuggestRorOrganisationsUseCase();
 
     beforeAll(() => {
         mockMiddlewareAuth = new MockMiddlewareAuth()
@@ -64,7 +65,7 @@ describe("User Router", () => {
         mockListOrganisationsUseCase = new MockListOrganisationsUseCase()
         mockListEcotaxaAccountProjectsUseCase = new MockListEcotaxaAccountProjectsUseCase()
 
-        server.use("/users", UserRouter(mockMiddlewareAuth, middlewareUserValidation, middlewareAuthValidation, mockCreateUserUseCase, mockMigrateUsersUseCase, mockResendMigrationEmailsUseCase, mockUpdateUserUseCase, mockValidUserUseCase, mockDeleteUserUseCase, mockLoginEcotaxaAccountUseCase, mockLogoutEcotaxaAccountUseCase, mockSearchUsersUseCase, mockSearchEcotaxaAccountsUseCase, mockListOrganisationsUseCase, mockListEcotaxaAccountProjectsUseCase, new MockRefreshEcotaxaAccountUseCase()))
+        server.use("/users", UserRouter(mockMiddlewareAuth, middlewareUserValidation, middlewareAuthValidation, mockCreateUserUseCase, mockMigrateUsersUseCase, mockResendMigrationEmailsUseCase, mockUpdateUserUseCase, mockValidUserUseCase, mockDeleteUserUseCase, mockLoginEcotaxaAccountUseCase, mockLogoutEcotaxaAccountUseCase, mockSearchUsersUseCase, mockSearchEcotaxaAccountsUseCase, mockListOrganisationsUseCase, mockListEcotaxaAccountProjectsUseCase, new MockRefreshEcotaxaAccountUseCase(), mockSuggestRorOrganisationsUseCase))
     })
 
     beforeEach(() => {
@@ -453,6 +454,45 @@ describe("User Router", () => {
             expect(response.status).toBe(422)
             expect(response.body.errors.map((error: { path: string }) => error.path)).toEqual([path])
             expect(mockListEcotaxaAccountProjectsUseCase.execute).toBeCalledTimes(0)
+        });
+    });
+    describe("Test user router ROR suggestions of the organisation fields", () => {
+        test("the trimmed text is searched, without login : ok 200", async () => {
+            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" }
+            jest.spyOn(mockSuggestRorOrganisationsUseCase, "execute").mockResolvedValue([villefranche])
+
+            const response = await request(server).get("/users/organisations/ror?name=%20villefranche%20")
+
+            expect(response.status).toBe(200)
+            expect(response.body).toEqual([villefranche])
+            expect(mockSuggestRorOrganisationsUseCase.execute).toBeCalledWith("villefranche")
+        });
+        test.each([
+            ["no name", "/users/organisations/ror"],
+            ["a name shorter than 3 characters once trimmed", "/users/organisations/ror?name=%20ab%20"],
+        ])("%s : ko 422", async (_, url) => {
+            jest.spyOn(mockSuggestRorOrganisationsUseCase, "execute").mockResolvedValue([])
+
+            const response = await request(server).get(url)
+
+            expect(response.status).toBe(422)
+            expect(mockSuggestRorOrganisationsUseCase.execute).toBeCalledTimes(0)
+        });
+        test("ROR down : ko 502", async () => {
+            jest.spyOn(mockSuggestRorOrganisationsUseCase, "execute").mockRejectedValue(new Error("ROR cannot be reached"))
+
+            const response = await request(server).get("/users/organisations/ror?name=villefranche")
+
+            expect(response.status).toBe(502)
+            expect(response.body).toEqual({ errors: ["ROR cannot be reached"] })
+        });
+        test("another error : ko 500", async () => {
+            jest.spyOn(mockSuggestRorOrganisationsUseCase, "execute").mockRejectedValue(new Error("boom"))
+
+            const response = await request(server).get("/users/organisations/ror?name=villefranche")
+
+            expect(response.status).toBe(500)
+            expect(response.body).toEqual({ errors: ["Cannot search ROR organisations"] })
         });
     });
     describe("Test auth rulesAuthEcoTaxaAccountCredentialsModel", () => {

@@ -21,6 +21,8 @@ import { SearchEcotaxaAccountsUseCase } from "../../src/domain/interfaces/use-ca
 import { GetAllEcoTaxaInstancesUseCase } from "../../src/domain/interfaces/use-cases/ecotaxa_instance/get-all-ecotaxa-instances";
 import { CreateEcoTaxaInstanceUseCase } from "../../src/domain/interfaces/use-cases/ecotaxa_instance/create-ecotaxa-instance";
 import { ListOrganisationsUseCase } from "../../src/domain/interfaces/use-cases/user/list-organisations";
+import { SuggestRorOrganisationsUseCase } from "../../src/domain/interfaces/use-cases/user/suggest-ror-organisations";
+import { RorOrganisationModel } from "../../src/domain/entities/organisation";
 
 import { MiddlewareAuth } from "../../src/presentation/interfaces/middleware/auth";
 
@@ -339,3 +341,9 @@ export class MockListOrganisationsUseCase implements ListOrganisationsUseCase {
     }
 }
 
+
+export class MockSuggestRorOrganisationsUseCase implements SuggestRorOrganisationsUseCase {
+    execute(): Promise<RorOrganisationModel[]> {
+        throw new Error("Method not implemented for SuggestRorOrganisationsUseCase");
+    }
+}
