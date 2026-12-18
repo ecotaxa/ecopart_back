@@ -64,10 +64,10 @@ describe("Project statistics builders", () => {
             expect(map.nb_samples_without_ctd).toBe(1);
             expect(map.nb_coordinates_mismatches).toBe(1);
             expect(map.samples).toEqual([
-                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, on_land: false },
-                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, on_land: false },
-                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
-                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
+                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, on_land: false, zero_coordinate: false },
+                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, on_land: false, zero_coordinate: false },
+                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false, zero_coordinate: false },
+                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false, zero_coordinate: false },
             ]);
         });
 
@@ -96,6 +96,24 @@ describe("Project statistics builders", () => {
 
             expect(map.nb_samples_on_land).toBe(2);
             expect(map.samples.map(sample => sample.on_land)).toEqual([true, false, true, false]);
+        });
+
+        test("counts the samples whose position used has a latitude or a longitude of 0", () => {
+            const map = buildProjectStatsMap([
+                projectStatsSample({ sample_id: 1, latitude: 0, longitude: 0 }),
+                projectStatsSample({ sample_id: 2, latitude: -0, longitude: 7.87 }),
+                projectStatsSample({ sample_id: 3, latitude: 43.4, longitude: 0 }),
+                projectStatsSample({ sample_id: 4, latitude: 0.0001, longitude: -0.0001 }),
+                // The CTD position is used: the sample metadata one at 0 is not read, and the other way round.
+                projectStatsSample({ sample_id: 5, sample_latitude: 0, sample_longitude: 7.87, use_ctd_coordinates: true, ctd_latitude: 43.4, ctd_longitude: 7.87 }),
+                projectStatsSample({ sample_id: 6, latitude: 0, longitude: 7.87, use_ctd_coordinates: true, ctd_latitude: 0, ctd_longitude: 7.87 }),
+                projectStatsSample({ sample_id: 7, latitude: null, longitude: null }),
+            ], SEA);
+
+            expect(map.nb_samples_with_zero_coordinate).toBe(4);
+            expect(map.samples.map(sample => sample.zero_coordinate)).toEqual([true, true, true, false, false, true, false]);
+            // 0, 0 is at sea: the land check does not report it.
+            expect(map.nb_samples_on_land).toBe(0);
         });
     });
 

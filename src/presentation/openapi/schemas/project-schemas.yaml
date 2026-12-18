@@ -443,7 +443,8 @@ components:
         use_ctd_coordinates: { type: boolean, description: Which of the two positions the project uses as the sample position. }
         coordinates_mismatch: { type: boolean, description: Both positions are known and more than 5 km apart. }
         on_land: { type: boolean, description: "The position used is on land (Natural Earth 1:10m land minus its lakes), more than 2 km from the sea or a lake." }
-      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, on_land]
+        zero_coordinate: { type: boolean, description: "The latitude or the longitude of the position used is 0: most likely a value never filled in, to check." }
+      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, on_land, zero_coordinate]
     ProjectStatsMap:
       type: object
       properties:
@@ -451,7 +452,8 @@ components:
         nb_samples_without_ctd: { type: integer }
         nb_coordinates_mismatches: { type: integer }
         nb_samples_on_land: { type: integer, description: Samples whose position used is on land. }
-      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land]
+        nb_samples_with_zero_coordinate: { type: integer, description: "Samples whose position used has a latitude or a longitude of 0 (probably wrong)." }
+      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land, nb_samples_with_zero_coordinate]
     ProjectStatsSamples:
       type: object
       properties:
@@ -571,7 +573,7 @@ components:
       properties:
         code:
           type: string
-          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_on_land, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
+          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_on_land, samples_with_zero_coordinate, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
           description: >-
             The warning of the STATS tab: samples imported since the last raw backup, samples without CTD
             file, samples whose CTD position is more than 5 km from their own, samples whose position is on land
