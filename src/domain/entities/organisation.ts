@@ -47,4 +47,7 @@ export interface EdmoOrganisationModel {
 export interface RorOrganisationModel {
     ror_id: string;
     name: string;
+    // Where it is (ROR's first location), to tell apart organisations of the same name; null when unknown
+    country_name: string | null;
+    city: string | null;
 }

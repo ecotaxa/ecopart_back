@@ -458,7 +458,7 @@ describe("User Router", () => {
     });
     describe("Test user router ROR suggestions of the organisation fields", () => {
         test("the trimmed text is searched, without login : ok 200", async () => {
-            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" }
+            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" }
             jest.spyOn(mockSuggestRorOrganisationsUseCase, "execute").mockResolvedValue([villefranche])
 
             const response = await request(server).get("/users/organisations/ror?name=%20villefranche%20")

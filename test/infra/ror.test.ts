@@ -64,10 +64,27 @@ describe("ROR adapter helpers", () => {
     });
 
     test("an active item becomes an organisation, a withdrawn or incomplete one is dropped : ok", () => {
-        expect(rorOrganisation(item("02en5vm52", "Sorbonne Université"))).toEqual({ ror_id: "02en5vm52", name: "Sorbonne Université" });
+        expect(rorOrganisation(item("02en5vm52", "Sorbonne Université"))).toEqual({ ror_id: "02en5vm52", name: "Sorbonne Université", country_name: null, city: null });
         expect(rorOrganisation(item("04vjfp916", "Old Sorbonne", [], [], "withdrawn"))).toBeNull();
         expect(rorOrganisation({ id: "https://ror.org/02en5vm52", names: [{ value: "SU", types: ["acronym"] }] })).toBeNull();
         expect(rorOrganisation({ id: "not an id", names: [{ value: "X", types: ["ror_display"] }] })).toBeNull();
         expect(rorOrganisation(null)).toBeNull();
+    });
+
+    test("an organisation carries the country and city of its first ROR location, to tell homonyms apart : ok", () => {
+        // As ROR answers for 058sshm54, one of the two "Institute of Oceanology"
+        const varna = {
+            ...item("058sshm54", "Institute of Oceanology"),
+            locations: [
+                { geonames_id: 726050, geonames_details: { country_code: "BG", country_name: "Bulgaria", name: "Varna" } },
+                { geonames_id: 727011, geonames_details: { country_code: "BG", country_name: "Bulgaria", name: "Sofia" } },
+            ],
+        };
+        expect(rorOrganisation(varna)).toEqual({ ror_id: "058sshm54", name: "Institute of Oceanology", country_name: "Bulgaria", city: "Varna" });
+        // A location without details, or blank names: unknown, never an empty text
+        expect(rorOrganisation({ ...item("018yw5541", "Institute of Oceanology"), locations: [{ geonames_id: 1 }] }))
+            .toEqual({ ror_id: "018yw5541", name: "Institute of Oceanology", country_name: null, city: null });
+        expect(rorOrganisation({ ...item("018yw5541", "Institute of Oceanology"), locations: [{ geonames_details: { country_name: " ", name: "Qingdao " } }] }))
+            .toEqual({ ror_id: "018yw5541", name: "Institute of Oceanology", country_name: null, city: "Qingdao" });
     });
 });

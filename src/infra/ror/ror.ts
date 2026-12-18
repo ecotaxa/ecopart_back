@@ -36,12 +36,15 @@ export function rorNames(item: any): string[] {
     return names;
 }
 
-// The id and display name of an active ROR item, null when not usable
+// The id, display name and place of an active ROR item, null when not usable
 export function rorOrganisation(item: any): RorOrganisationModel | null {
     const ror_id = typeof item?.id === "string" ? item.id.replace(ROR_URL, "") : "";
     if (!isRorId(ror_id) || (item.status ?? "active") !== "active") return null;
     const names = rorNames(item);
-    return names.length > 0 ? { ror_id, name: names[0] } : null;
+    if (names.length === 0) return null;
+    const place = Array.isArray(item.locations) ? item.locations[0]?.geonames_details : undefined;
+    const text = (value: unknown): string | null => typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+    return { ror_id, name: names[0], country_name: text(place?.country_name), city: text(place?.name) };
 }
 
 // The organisations of ROR's search answer, best first: one named exactly as searched, then one with

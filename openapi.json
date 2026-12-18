@@ -2290,6 +2290,18 @@
           "name": {
             "type": "string",
             "example": "Laboratoire d’Océanographie de Villefranche"
+          },
+          "country_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Country of the organisation in ROR, to tell apart organisations of the same name",
+            "example": "France"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "City of the organisation in ROR",
+            "example": "Villefranche-sur-Mer"
           }
         }
       },
