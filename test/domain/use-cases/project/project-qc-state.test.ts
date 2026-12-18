@@ -128,6 +128,12 @@ describe("Project QC state builders", () => {
             expect(buildProjectQcState({ ...uvp5hd, filtered_project: true }, samples_uvp5, storedOf(samples), true, LAND, NOW).qc_state).toBe("ok");
         });
 
+        test("no missing CTD warning once the CTD check is disabled", () => {
+            const samples = [clean({ sample_id: 1, ctd_imported: false })];
+            expect(buildProjectQcState(project, samples, storedOf(samples), true, LAND, NOW).warnings).toEqual([{ code: "samples_without_ctd", nb_samples: 1 }]);
+            expect(buildProjectQcState({ ...project, ctd_check: false }, samples, storedOf(samples), true, LAND, NOW)).toEqual({ project_id: 5, qc_state: "ok", warnings: [] });
+        });
+
         test("the raw backup warning only when the backup state may be seen", () => {
             const samples = [clean({ sample_id: 1, sample_creation_utc_date_time: "2024-07-11T09:00:00.000Z" })];
 

@@ -87,12 +87,13 @@ export function isInland(land: LandMask, latitude: number, longitude: number): b
     return true;
 }
 
-export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: LandMask): ProjectStatsMap {
+// Without the CTD check (a project without CTD), no sample is counted as missing its CTD file.
+export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: LandMask, ctd_check = true): ProjectStatsMap {
     let nb_samples_without_ctd = 0;
     let nb_coordinates_mismatches = 0;
     let nb_samples_on_land = 0;
     const points: ProjectStatsMapSample[] = samples.map(sample => {
-        if (!sample.ctd_imported) nb_samples_without_ctd++;
+        if (ctd_check && !sample.ctd_imported) nb_samples_without_ctd++;
         const both_known = isFinite(sample.sample_latitude) && isFinite(sample.sample_longitude) && isFinite(sample.ctd_latitude) && isFinite(sample.ctd_longitude);
         const coordinates_mismatch = both_known
             && distanceKm(sample.sample_latitude as number, sample.sample_longitude as number, sample.ctd_latitude as number, sample.ctd_longitude as number) > COORDINATES_MISMATCH_KM;
@@ -340,7 +341,7 @@ export function buildProjectQcState(project: ProjectResponseModel, samples: Proj
     const linked = project.ecotaxa_project_id !== null && project.ecotaxa_instance_id !== null;
     const warnings = buildProjectQcWarnings({
         raw_backup: with_raw_backup ? buildProjectStatsRawBackup(project, samples) : null,
-        map: buildProjectStatsMap(samples, land),
+        map: buildProjectStatsMap(samples, land, project.ctd_check !== false),
         samples: buildProjectStatsSamples(null, samples, project, now),
         ecotaxa: buildProjectStatsEcoTaxa(storedEcoTaxaSummary(samples, stored), samples, linked),
     });

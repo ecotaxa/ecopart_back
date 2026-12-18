@@ -71,6 +71,12 @@ describe("Project statistics builders", () => {
             ]);
         });
 
+        test("no sample counted without CTD when the project disables the CTD check", () => {
+            const samples = [projectStatsSample({ sample_id: 1, ctd_imported: false })];
+            expect(buildProjectStatsMap(samples, SEA).nb_samples_without_ctd).toBe(1);
+            expect(buildProjectStatsMap(samples, SEA, false).nb_samples_without_ctd).toBe(0);
+        });
+
         test("a mismatch starts beyond the threshold", () => {
             const km_per_degree_lat = 111.19;
             const near = projectStatsSample({ ctd_latitude: 43.4 + (COORDINATES_MISMATCH_KM - 0.5) / km_per_degree_lat, ctd_longitude: 7.87 });
