@@ -1,7 +1,7 @@
 import { ProjectResponseModel } from "../../../../src/domain/entities/project";
 import { UserUpdateModel } from "../../../../src/domain/entities/user";
 import { ExploreEcoTaxaService } from "../../../../src/domain/use-cases/explore/explore-ecotaxa";
-import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
+import { Bathymetry } from "../../../../src/domain/interfaces/geography/bathymetry";
 import { GetProjectStats } from "../../../../src/domain/use-cases/project/get-project-stats";
 import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
 import { MockProjectRepository } from "../../../mocks/project-mock";
@@ -13,7 +13,8 @@ import { exploreProject, projectStatsSample } from "../explore/explore-fixtures"
 const NOW = new Date("2026-10-23T12:00:00Z");
 const current_user: UserUpdateModel = { user_id: 7 };
 // Every position at sea except the second sample's, inland.
-const LAND: LandMask = { isOnLand: (latitude, longitude) => Math.abs(latitude - 45.76) < 1 && Math.abs(longitude - 4.83) < 1 };
+// 2500 m of water, but around Lyon.
+const BATHYMETRY: Bathymetry = { deepestSeafloorM: (latitude, longitude) => Math.abs(latitude - 45.76) < 1 && Math.abs(longitude - 4.83) < 1 ? 0 : 2500 };
 
 const PROJECT: ProjectResponseModel = exploreProject(5, "open", {
     oldest_sample_utc_date_time: "2021-05-05T10:00:00Z",
@@ -53,7 +54,7 @@ describe("GetProjectStats use case", () => {
         sampleRepository = new MockSampleRepository();
         taskRepository = new MockTaskRepository();
         ecotaxa = new ExploreEcoTaxaService(new MockEcotaxaAccountRepository(), sampleRepository, projectRepository);
-        useCase = new GetProjectStats(userRepository, projectRepository, privilegeRepository, sampleRepository, taskRepository, ecotaxa, LAND, () => NOW);
+        useCase = new GetProjectStats(userRepository, projectRepository, privilegeRepository, sampleRepository, taskRepository, ecotaxa, BATHYMETRY, () => NOW);
 
         jest.spyOn(userRepository, "ensureUserCanBeUsed").mockResolvedValue();
         jest.spyOn(userRepository, "isAdmin").mockResolvedValue(false);
@@ -105,12 +106,12 @@ describe("GetProjectStats use case", () => {
             raw_backup: { last_backup_utc_date_time: "2024-07-10T00:00:00.000Z", nb_samples_not_backed_up: 1 },
             map: {
                 samples: [
-                    { sample_id: 1, sample_name: "s1", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
-                    { sample_id: 2, sample_name: "s2", latitude: 45.76, longitude: 4.83, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: true },
+                    { sample_id: 1, sample_name: "s1", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
+                    { sample_id: 2, sample_name: "s2", latitude: 45.76, longitude: 4.83, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 1482, seafloor_depth_m: 0, below_seafloor: true },
                 ],
                 nb_samples_without_ctd: 1,
                 nb_coordinates_mismatches: 0,
-                nb_samples_on_land: 1,
+                nb_samples_below_seafloor: 1,
             },
             samples: {
                 sample_types: { depth: 2, time: 0, total: 2 },
@@ -185,7 +186,7 @@ describe("GetProjectStats use case", () => {
         expect(stats.counts).toEqual({ stations: 0, samples: 0, particles: 0, vignettes: 0, exports: 0 });
         expect(stats.privacy).toEqual({ status: "private", oldest_sample_utc_date_time: null, visible_utc_date_time: null, public_utc_date_time: null, open_utc_date_time: null });
         expect(stats.raw_backup).toEqual({ last_backup_utc_date_time: null, nb_samples_not_backed_up: 0 });
-        expect(stats.map).toEqual({ samples: [], nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0 });
+        expect(stats.map).toEqual({ samples: [], nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_below_seafloor: 0 });
         expect(stats.samples.sample_types).toEqual({ depth: 0, time: 0, total: 0 });
         expect(stats.samples.pressure_range).toBeNull();
         expect(stats.samples.max_pressure_histogram).toEqual([]);

@@ -9,7 +9,7 @@ import { SearchProjectsUseCase } from "../../interfaces/use-cases/project/search
 import { ProjectPrivacyLevel, ProjectResponseModel, PublicProjectResponseModel } from "../../entities/project";
 import { ProjectRole, privacyOf, restrictProjectView } from "./project-access";
 import { SampleRepository } from "../../interfaces/repositories/sample-repository";
-import { LandMask } from "../../interfaces/geography/land-mask";
+import { Bathymetry } from "../../interfaces/geography/bathymetry";
 import { ProjectQcStateLabel } from "../../entities/project-stats";
 import { buildProjectQcState } from "./project-stats";
 
@@ -23,16 +23,16 @@ export class SearchProject implements SearchProjectsUseCase {
     instrumentModelRepository: InstrumentModelRepository
     privilegeRepository: PrivilegeRepository
     sampleRepository: SampleRepository
-    land: LandMask
+    bathymetry: Bathymetry
 
-    constructor(userRepository: UserRepository, projectRepository: ProjectRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, sampleRepository: SampleRepository, land: LandMask) {
+    constructor(userRepository: UserRepository, projectRepository: ProjectRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, sampleRepository: SampleRepository, bathymetry: Bathymetry) {
         this.userRepository = userRepository
         this.projectRepository = projectRepository
         this.searchRepository = searchRepository
         this.instrumentModelRepository = instrumentModelRepository
         this.privilegeRepository = privilegeRepository
         this.sampleRepository = sampleRepository
-        this.land = land
+        this.bathymetry = bathymetry
     }
     async execute(current_user: UserUpdateModel, options: SearchOptions, filters: FilterSearchOptions[]): Promise<{ projects: PublicProjectResponseModel[], search_info: SearchInfo }> {
         // DONE define wanted cases sensitivity : = is perfect match and LIKE is case insensitive
@@ -185,7 +185,7 @@ export class SearchProject implements SearchProjectsUseCase {
             for (const project of await this.projectRepository.listProjects()) {
                 const samples = await this.sampleRepository.getProjectStatsSamples(project.project_id);
                 const stored = await this.sampleRepository.getEcoTaxaStats(samples.filter(sample => sample.ecotaxa_sample_imported).map(sample => sample.sample_id));
-                const state = buildProjectQcState(project, samples, stored, user_is_admin || granted.has(project.project_id), this.land, now);
+                const state = buildProjectQcState(project, samples, stored, user_is_admin || granted.has(project.project_id), this.bathymetry, now);
                 if (states.includes(state.qc_state)) projectIds.push(project.project_id);
             }
             options.filter.push({ field: "project_id", operator: "IN", value: projectIds });

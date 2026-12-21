@@ -3,7 +3,7 @@ import * as shell from "shelljs";
 // Copy all the html mailer templates
 shell.cp("-R", "src/infra/mailer/templates", "dist/infra/mailer/");
 
-// Copy the lakes the land mask reads
+// Copy the lakes the sea floor build reads
 shell.mkdir("-p", "dist/infra/geography");
 shell.cp("-R", "src/infra/geography/data", "dist/infra/geography/");
 

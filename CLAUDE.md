@@ -38,6 +38,7 @@ npm run openapi:generate # regenerate openapi.json from router annotations
 npm run openapi:validate # validate openapi.json
 npx ts-node tools/buildLakes.ts    # rebuild src/infra/geography/data/ne-10m-lakes.json (rarely)
 npm run map:build-land -- <osm zip> [out]  # build the OpenStreetMap land tiles of the maps (README, Map land tiles)
+npm run map:build-seafloor -- <GEBCO zip> [out]  # build the GEBCO sea floor by hand (a server builds it at startup, README)
 ```
 
 Type-check after every change with `npx tsc --noEmit`. The IDE LSP can report stale
@@ -69,7 +70,8 @@ transient hints.
 | `NODE_ENV` | `DEV` or `PROD` (see above). Not Express's `production`. |
 | `PORT_LOCAL`, `BASE_URL_LOCAL`, `API_URL` | Listening port, local base URL, public API URL (used in e-mails and task results). |
 | `DBSOURCE_FOLDER`, `DBSOURCE_NAME` | SQLite file. |
-| `DATA_STORAGE_FOLDER` | Root of everything persistent: `tasks/<task_id>/`, `migrations.log`, `map/land/` (land tiles, installed by hand, README). |
+| `DATA_STORAGE_FOLDER` | Root of everything persistent: `tasks/<task_id>/`, `migrations.log`, `map/land/` (land tiles, installed by hand, README), `map/seafloor.bin` (GEBCO, built at startup when missing, README). |
+| `SEAFLOOR_AUTO_BUILD` | Missing GEBCO sea floor downloaded (4.4 GB) and built at startup. Empty = on, except with `NODE_ENV=DEV`. |
 | `DATA_STORAGE_FS_STORAGE` | Imported sample files: `<project_id>/<sample_name>/` (raw files, `pivot/<sample>_Particule.zip`), `<project_id>/l0b_backup/`. |
 | `DATA_STORAGE_IMPORT` | Import sources; the import browser lists `remote/` (symlinks allowed, README). |
 | `DATA_STORAGE_EXPORT` | FTP export folder: `<task_id>/` per export copied there, removed with its task. |
@@ -94,7 +96,7 @@ src/
     interfaces/
       repositories/            Repository contracts (the ports the domain depends on)
       use-cases/<feature>/     Use-case contracts (one interface per use case)
-      geography/               Land mask port
+      geography/               Bathymetry port
     use-cases/<feature>/       Use-case implementations = business logic / orchestration
     repositories/              Repository implementations (compose a DataSource + infra adapters)
     constants/                 Domain constants (size classes, export formats, task types, CTD columns)
@@ -105,7 +107,7 @@ src/
     migrations/                Numbered, idempotent migrations (NNN_description.ts) + runner + logger
   infra/                       Framework/IO adapters: auth (jwt), cryptography (bcrypt, AES token
                                cipher), mailer (nodemailer + html templates), files (fs), countries,
-                               geography (Natural Earth land mask, OSM land tiles) ; implement domain interfaces
+                               geography (GEBCO sea floor, OSM land tiles) ; implement domain interfaces
   presentation/
     routers/                   Express routers: HTTP wiring + OpenAPI annotations only
     middleware/                Auth cookie, express-validator rules, rate limit, 404/error handlers
@@ -256,8 +258,8 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   read the objects of each sample once, in the background, into `sample_ecotaxa_histogram` (5 m
   bins, offset included), read again when the stats counts or the offset change and every week.
 - **Map coast**: the front maps draw the bundled Natural Earth 1:50m coast, then, from 0.5 px/km,
-  the OpenStreetMap land tiles served by `GET /map/land` (built offline, README). The "samples on
-  land" warning still uses Natural Earth 1:10m with a 2 km margin (`natural-earth-land-mask.ts`).
+  the OpenStreetMap land tiles served by `GET /map/land` (built offline, README). The STATS tab
+  compares the depth of the samples with GEBCO instead (`gebco-bathymetry.ts`, README "Sea floor").
 - **EcoTaxa**: every call to EcoTaxa lives in `domain/repositories/ecotaxa_account-repository.ts`
   (`fetchWithAgent`); **the front never calls EcoTaxa itself**, it goes through this API. Users
   link one EcoTaxa account per instance; imports, reads, deletions use the instance's **generic

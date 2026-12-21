@@ -14,10 +14,10 @@ import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
 import { publicPrivileges } from "../../../entities/privilege";
 import { instrument_model_response } from "../../../entities/instrumentModel";
 import { MockSampleRepository } from "../../../mocks/sample-mock";
-import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
+import { Bathymetry } from "../../../../src/domain/interfaces/geography/bathymetry";
 import { exploreProject, projectStatsSample } from "../explore/explore-fixtures";
 
-const LAND: LandMask = { isOnLand: () => false };
+const BATHYMETRY: Bathymetry = { deepestSeafloorM: () => 2500 };
 
 let mockUserRepository: UserRepository;
 let mockSearchRepository: SearchRepository;
@@ -36,7 +36,7 @@ beforeEach(() => {
     mockInstrumentModelRepository = new MockInstrumentModelRepository()
     mockPrivilegeRepository = new MockPrivilegeRepository()
     mockSampleRepository = new MockSampleRepository()
-    searchProjectUseCase = new SearchProject(mockUserRepository, mockProjectRepository, mockSearchRepository, mockInstrumentModelRepository, mockPrivilegeRepository, mockSampleRepository, LAND)
+    searchProjectUseCase = new SearchProject(mockUserRepository, mockProjectRepository, mockSearchRepository, mockInstrumentModelRepository, mockPrivilegeRepository, mockSampleRepository, BATHYMETRY)
     // The user has a privilege on both fixture projects, so the full projects come back
     jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(false)
     jest.spyOn(mockPrivilegeRepository, "getProjectsByUser").mockResolvedValue([1, 2])

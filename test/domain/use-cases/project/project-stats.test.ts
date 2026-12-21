@@ -13,9 +13,12 @@ import {
     countSuspiciousPressures,
     distanceKm,
     EMPTY_ECOTAXA_SUMMARY,
-    isInland,
+    depthOfPressureM,
     isTimeSpanOverAYear,
-    LAND_MARGIN_KM,
+    SEAFLOOR_RADIUS_KM,
+    SEAFLOOR_TOLERANCE_M,
+    SEAFLOOR_TOLERANCE_RATIO,
+    seafloorCheck,
     MAX_PLAUSIBLE_PRESSURE_DBAR,
     MIN_PLAUSIBLE_PRESSURE_DBAR,
     summarizeAcquisitionFrequencies,
@@ -24,14 +27,13 @@ import {
     isSampleQcWarningCode,
     qcWarningSampleIds,
 } from "../../../../src/domain/use-cases/project/project-stats";
-import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
+import { Bathymetry } from "../../../../src/domain/interfaces/geography/bathymetry";
 import { exploreProject, projectStatsSample } from "../explore/explore-fixtures";
 
 const NOW = new Date("2026-10-23T12:00:00Z");
-const SEA: LandMask = { isOnLand: () => false };
-// A round island 20 km across, centred on 45°N 5°E.
-const ISLAND: LandMask = { isOnLand: (latitude, longitude) => distanceKm(latitude, longitude, 45, 5) < 10 };
-const KM_PER_DEGREE_LATITUDE = 111.19;
+const SEA: Bathymetry = { deepestSeafloorM: () => 2500 };
+// A round island 20 km across, centred on 45°N 5°E, in 2500 m of water.
+const ISLAND: Bathymetry = { deepestSeafloorM: (latitude, longitude) => distanceKm(latitude, longitude, 45, 5) < 10 ? 0 : 2500 };
 
 describe("Project statistics builders", () => {
     describe("distanceKm", () => {
@@ -67,10 +69,10 @@ describe("Project statistics builders", () => {
             expect(map.nb_samples_without_ctd).toBe(1);
             expect(map.nb_coordinates_mismatches).toBe(1);
             expect(map.samples).toEqual([
-                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, on_land: false },
-                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, on_land: false },
-                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
-                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, on_land: false },
+                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
+                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
+                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
+                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
             ]);
         });
 
@@ -82,7 +84,7 @@ describe("Project statistics builders", () => {
             expect(buildProjectStatsMap([far], SEA).nb_coordinates_mismatches).toBe(1);
         });
 
-        test("counts the samples whose position used is inland, an unknown position never is", () => {
+        test("counts the samples whose position used is on land, an unknown position never is", () => {
             const map = buildProjectStatsMap([
                 projectStatsSample({ sample_id: 1, latitude: 45, longitude: 5 }),
                 projectStatsSample({ sample_id: 2, latitude: 43.4, longitude: 7.87 }),
@@ -91,32 +93,57 @@ describe("Project statistics builders", () => {
                 projectStatsSample({ sample_id: 4, latitude: null, longitude: null }),
             ], ISLAND);
 
-            expect(map.nb_samples_on_land).toBe(2);
-            expect(map.samples.map(sample => sample.on_land)).toEqual([true, false, true, false]);
+            expect(map.nb_samples_below_seafloor).toBe(2);
+            expect(map.samples.map(sample => sample.below_seafloor)).toEqual([true, false, true, false]);
         });
     });
 
-    describe("isInland", () => {
-        test("on land and further than the margin from the sea in every direction", () => {
-            expect(isInland(ISLAND, 45, 5)).toBe(true);
-            expect(isInland(ISLAND, 45 + (10 - LAND_MARGIN_KM - 0.5) / KM_PER_DEGREE_LATITUDE, 5)).toBe(true);
+    describe("depthOfPressureM", () => {
+        test("the check values of UNESCO 1983", () => {
+            expect(depthOfPressureM(10000, 30)).toBeCloseTo(9712.653, 2);
+            expect(depthOfPressureM(500, 0)).toBeCloseTo(496.65, 1);
+            expect(depthOfPressureM(0, 45)).toBe(0);
+        });
+    });
+
+    describe("seafloorCheck", () => {
+        const floor = (depth: number | null) => ({ deepestSeafloorM: jest.fn(() => depth) });
+        // The pressure whose depth is the closest to a number of metres.
+        const pressureAt = (depth: number) => {
+            let pressure = depth;
+            while (depthOfPressureM(pressure, 43.4) < depth) pressure += 0.1;
+            return pressure;
+        };
+        const at = (depth: number) => projectStatsSample({ max_pressure: pressureAt(depth) });
+
+        test("deeper than the sea floor beyond the tolerance, of 10 m on the shelf and 5 % below", () => {
+            expect(seafloorCheck(at(50 + SEAFLOOR_TOLERANCE_M - 2), floor(50)).below_seafloor).toBe(false);
+            expect(seafloorCheck(at(50 + SEAFLOOR_TOLERANCE_M + 2), floor(50)).below_seafloor).toBe(true);
+            expect(seafloorCheck(at(4000 * (1 + SEAFLOOR_TOLERANCE_RATIO) - 5), floor(4000)).below_seafloor).toBe(false);
+            expect(seafloorCheck(at(4000 * (1 + SEAFLOOR_TOLERANCE_RATIO) + 5), floor(4000))).toEqual({ max_depth_m: 4205, seafloor_depth_m: 4000, below_seafloor: true });
         });
 
-        test("a coastal position within the margin, or one at sea, is not", () => {
-            expect(isInland(ISLAND, 45 + (10 - LAND_MARGIN_KM + 0.5) / KM_PER_DEGREE_LATITUDE, 5)).toBe(false);
-            expect(isInland(ISLAND, 45, 5 + 12 / (KM_PER_DEGREE_LATITUDE * Math.cos(45 * Math.PI / 180)))).toBe(false);
+        test("the pressure is converted: 4808 dbar is 4725 m", () => {
+            expect(seafloorCheck(projectStatsSample({ latitude: 22.45, max_pressure: 4808.2 }), floor(4720)).max_depth_m).toBe(4725);
         });
 
-        test("stops at the first position at sea", () => {
-            const land = { isOnLand: jest.fn(() => false) };
-            expect(isInland(land, 45, 5)).toBe(false);
-            expect(land.isOnLand).toBeCalledTimes(1);
+        test("on land any sample is below the sea floor, even without a pressure", () => {
+            expect(seafloorCheck(projectStatsSample({ max_pressure: 3 }), floor(0)).below_seafloor).toBe(true);
+            expect(seafloorCheck(projectStatsSample({ max_pressure: null }), floor(0))).toEqual({ max_depth_m: null, seafloor_depth_m: 0, below_seafloor: true });
         });
 
-        test("the probes stay within the poles", () => {
-            const land = { isOnLand: jest.fn(() => true) };
-            expect(isInland(land, -89.99, 0)).toBe(true);
-            for (const [latitude] of land.isOnLand.mock.calls as unknown as [number, number][]) expect(Math.abs(latitude)).toBeLessThanOrEqual(90);
+        test("nothing is reported without a pressure, a known sea floor or a position", () => {
+            expect(seafloorCheck(projectStatsSample({ max_pressure: null }), floor(100)).below_seafloor).toBe(false);
+            expect(seafloorCheck(projectStatsSample({ max_pressure: 6000 }), floor(null)).below_seafloor).toBe(false);
+            const unknown = floor(0);
+            expect(seafloorCheck(projectStatsSample({ latitude: null }), unknown)).toEqual({ max_depth_m: null, seafloor_depth_m: null, below_seafloor: false });
+            expect(unknown.deepestSeafloorM).toBeCalledTimes(0);
+        });
+
+        test("reads the position used, with the margin", () => {
+            const sea = floor(2500);
+            seafloorCheck(projectStatsSample({ latitude: 45, longitude: 5 }), sea);
+            expect(sea.deepestSeafloorM).toBeCalledWith(45, 5, SEAFLOOR_RADIUS_KM);
         });
     });
 
@@ -431,14 +458,15 @@ describe("qcWarningSampleIds", () => {
         expect(qcWarningSampleIds("samples_not_backed_up", { ...project, last_backup_utc_date_time: null }, samples, SEA, NOW)).toEqual([1, 2, 3, 4]);
     });
 
-    test("positions: mismatching ones and those on land", () => {
+    test("positions: mismatching ones, those on land or deeper than the sea floor", () => {
         const samples = [
             sample(1, { ctd_latitude: 43.4, ctd_longitude: 7.87 }),
             sample(2, { ctd_latitude: 44, ctd_longitude: 7.87 }),
             sample(3, { latitude: 45, longitude: 5 }),
+            sample(4, { max_pressure: 3000 }),
         ];
         expect(qcWarningSampleIds("coordinates_mismatches", project, samples, SEA, NOW)).toEqual([2]);
-        expect(qcWarningSampleIds("samples_on_land", project, samples, ISLAND, NOW)).toEqual([3]);
+        expect(qcWarningSampleIds("samples_below_seafloor", project, samples, ISLAND, NOW)).toEqual([3, 4]);
     });
 
     test("as many as the STATS tab counts", () => {

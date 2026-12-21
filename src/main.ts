@@ -153,7 +153,8 @@ import { BcryptAdapter } from './infra/cryptography/bcript'
 import { JwtAdapter } from './infra/auth/jsonwebtoken'
 import { NodemailerAdapter } from './infra/mailer/nodemailer'
 import { CountriesAdapter } from './infra/countries/country'
-import { NaturalEarthLandMask } from './infra/geography/natural-earth-land-mask'
+import { GebcoBathymetry } from './infra/geography/gebco-bathymetry'
+import { buildSeafloorIfMissing } from './infra/geography/seafloor-install'
 import { FileLandTileStore } from './infra/geography/file-land-tile-store'
 import MapRouter from './presentation/routers/map-router'
 import { MiddlewareMapValidation } from './presentation/middleware/map-validation'
@@ -229,6 +230,12 @@ const config = {
     ECOPART_USER_ORGANISATION: process.env.ECOPART_USER_ORGANISATION || '',
     ECOPART_USER_COUNTRY: process.env.ECOPART_USER_COUNTRY || '',
     ECOPART_USER_PLANNED_USAGE: process.env.ECOPART_USER_PLANNED_USAGE || '',
+
+    // The GEBCO sea floor missing at startup is downloaded and built in the background. Off in DEV, where
+    // each nodemon restart would cut the download short.
+    SEAFLOOR_AUTO_BUILD: process.env.SEAFLOOR_AUTO_BUILD
+        ? process.env.SEAFLOOR_AUTO_BUILD.toLowerCase() === 'true'
+        : process.env.NODE_ENV !== 'DEV',
 
     // Set by the Docker image from the git tag it is built from
     APP_VERSION: process.env.APP_VERSION || 'dev'
@@ -384,7 +391,9 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     const stats_repo = new StatsRepositoryImpl(stats_dataSource)
     // The EcoTaxa statistics kept per sample, shared by the Explore page and the project STATS tab.
     const explore_ecotaxa = new ExploreEcoTaxaService(ecotaxa_account_repo, sample_repo, project_repo)
-    const land_mask = new NaturalEarthLandMask()
+    // The GEBCO sea floor the STATS tab compares the depth of the samples with (README).
+    const seafloor_file = path.join(config.DATA_STORAGE_FOLDER, 'map', 'seafloor.bin')
+    const bathymetry = new GebcoBathymetry(seafloor_file)
     const broadcast_message_repo = new BroadcastMessageRepositoryImpl(broadcast_message_dataSource)
     const organisation_repo = new OrganisationRepositoryImpl(organisation_dataSource)
     const edmoAdapter = new EdmoAdapter()
@@ -435,14 +444,14 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new CreateProject(user_repo, project_repo, instrument_model_repo, privilege_repo, ecotaxa_account_repo, config.DATA_STORAGE_FS_STORAGE, config.DATA_STORAGE_IMPORT),
         new DeleteProject(user_repo, project_repo, privilege_repo, sample_repo, ecotaxa_account_repo, task_repo),
         new UpdateProject(user_repo, project_repo, instrument_model_repo, privilege_repo, ecotaxa_account_repo, sample_repo, config.DATA_STORAGE_IMPORT),
-        new SearchProject(user_repo, project_repo, search_repo, instrument_model_repo, privilege_repo, sample_repo, land_mask),
+        new SearchProject(user_repo, project_repo, search_repo, instrument_model_repo, privilege_repo, sample_repo, bathymetry),
         new GetProject(user_repo, project_repo, privilege_repo),
         new BackupProject(user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE),
         new ExportBackupedProject(user_repo, privilege_repo, project_repo, task_repo, config.DATA_STORAGE_FS_STORAGE, config.DATA_STORAGE_EXPORT, config.API_URL),
         new ListImportableSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
         import_samples,
         new DeleteSample(user_repo, sample_repo, privilege_repo, ecotaxa_account_repo, project_repo, task_repo),
-        new SearchSamples(user_repo, sample_repo, search_repo, instrument_model_repo, privilege_repo, project_repo, land_mask),
+        new SearchSamples(user_repo, sample_repo, search_repo, instrument_model_repo, privilege_repo, project_repo, bathymetry),
         new ListImportableEcoTaxaSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
         new ImportEcoTaxaSamples(sample_repo, user_repo, privilege_repo, project_repo, task_repo, ecotaxa_account_repo, config.DATA_STORAGE_FS_STORAGE),
         new DeleteEcoTaxaSamples(user_repo, sample_repo, privilege_repo, ecotaxa_account_repo, project_repo),
@@ -458,8 +467,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new PreviewSamplesQcGraphs(user_repo, sample_repo, project_repo, privilege_repo, config.DATA_STORAGE_FS_STORAGE),
         new SelectSampleCoordinates(user_repo, sample_repo, privilege_repo),
         new GetSample(user_repo, sample_repo, privilege_repo, project_repo),
-        new GetProjectStats(user_repo, project_repo, privilege_repo, sample_repo, task_repo, explore_ecotaxa, land_mask),
-        new GetProjectsQcStates(user_repo, project_repo, privilege_repo, sample_repo, land_mask),
+        new GetProjectStats(user_repo, project_repo, privilege_repo, sample_repo, task_repo, explore_ecotaxa, bathymetry),
+        new GetProjectsQcStates(user_repo, project_repo, privilege_repo, sample_repo, bathymetry),
     )
 
     const taskMiddleWare = TaskRouter(
@@ -572,6 +581,8 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
     server.use(errorHandler)
 
     server.listen(config.PORT_LOCAL, () => console.log("Running on ", config.BASE_URL_LOCAL, config.PORT_LOCAL))
+
+    if (config.SEAFLOOR_AUTO_BUILD) buildSeafloorIfMissing(bathymetry, seafloor_file)
 
 })().catch((error) => {
     // Configuration, database or migration failure: exit so the container restarts and the failure is visible

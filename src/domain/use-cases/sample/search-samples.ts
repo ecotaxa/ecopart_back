@@ -10,7 +10,7 @@ import { PublicSampleModel } from "../../entities/sample";
 import { ProjectRepository } from "../../interfaces/repositories/project-repository";
 import { isProjectActionAllowed, privacyOf, ProjectAccessPolicy } from "../project/project-access";
 import { ProjectResponseModel } from "../../entities/project";
-import { LandMask } from "../../interfaces/geography/land-mask";
+import { Bathymetry } from "../../interfaces/geography/bathymetry";
 import { isSampleQcWarningCode, qcWarningSampleIds } from "../project/project-stats";
 
 // The filter on the samples of one warning of the STATS tab ({ field: "qc_warning", operator: "=",
@@ -25,10 +25,10 @@ export class SearchSamples implements SearchSamplesUseCase {
     privilegeRepository: PrivilegeRepository
     projectRepository: ProjectRepository
     private readonly access: ProjectAccessPolicy
-    private readonly land: LandMask
+    private readonly bathymetry: Bathymetry
     private readonly now: () => Date
 
-    constructor(userRepository: UserRepository, sampleRepository: SampleRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, projectRepository: ProjectRepository, land: LandMask, now: () => Date = () => new Date()) {
+    constructor(userRepository: UserRepository, sampleRepository: SampleRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, projectRepository: ProjectRepository, bathymetry: Bathymetry, now: () => Date = () => new Date()) {
         this.userRepository = userRepository
         this.sampleRepository = sampleRepository
         this.searchRepository = searchRepository
@@ -36,7 +36,7 @@ export class SearchSamples implements SearchSamplesUseCase {
         this.privilegeRepository = privilegeRepository
         this.projectRepository = projectRepository
         this.access = new ProjectAccessPolicy(userRepository, privilegeRepository)
-        this.land = land
+        this.bathymetry = bathymetry
         this.now = now
     }
     async execute(current_user: UserUpdateModel, options: SearchOptions, filters: FilterSearchOptions[], project_id?: number): Promise<{ samples: PublicSampleModel[], search_info: SearchInfo }> {
@@ -107,7 +107,7 @@ export class SearchSamples implements SearchSamplesUseCase {
             throw new Error("Logged user cannot see the raw backup state of this project");
         }
         const samples = await this.sampleRepository.getProjectStatsSamples(project.project_id);
-        return qcWarningSampleIds(filter.value, project, samples, this.land, this.now());
+        return qcWarningSampleIds(filter.value, project, samples, this.bathymetry, this.now());
     }
 
     // The projects the user has a privilege on, plus those open enough for anyone to look into.

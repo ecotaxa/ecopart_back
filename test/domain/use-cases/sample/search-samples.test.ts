@@ -38,7 +38,7 @@ beforeEach(async () => {
     mockPrivilegeRepository = new MockPrivilegeRepository()
     mockProjectRepository = new MockProjectRepository()
 
-    searchSamplesUseCase = new SearchSamples(mockUserRepository, mockSampleRepository, mockSearchRepository, mockInstrumentRepository, mockPrivilegeRepository, mockProjectRepository, { isOnLand: () => false }, () => new Date("2026-12-17T00:00:00Z"));
+    searchSamplesUseCase = new SearchSamples(mockUserRepository, mockSampleRepository, mockSearchRepository, mockInstrumentRepository, mockPrivilegeRepository, mockProjectRepository, { deepestSeafloorM: () => null }, () => new Date("2026-12-17T00:00:00Z"));
 
     jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(false)
     jest.spyOn(mockPrivilegeRepository, "isGranted").mockResolvedValue(true)

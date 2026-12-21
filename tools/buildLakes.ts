@@ -3,7 +3,7 @@ import path from "path";
 import type { FeatureCollection } from "geojson";
 import { topology } from "topojson-server";
 
-// Writes src/infra/geography/data/ne-10m-lakes.json, the lakes the land mask takes out of the land:
+// Writes src/infra/geography/data/ne-10m-lakes.json, the lakes where the sea floor is unknown (seafloor-build.ts):
 // the Natural Earth 1:10m lakes (public domain) and their regional supplements, geometry only,
 // quantized like world-atlas. The historic and pluvial lakes are dry and left out.
 // Run: npx ts-node tools/buildLakes.ts

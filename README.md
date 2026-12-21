@@ -430,6 +430,29 @@ No restart is needed: the API reads `manifest.json` at each request and follows 
 
 **Licence**: OpenStreetMap data, ODbL. The maps show "© OpenStreetMap contributors" with a link while they draw it, as the licence asks; the tiles served are a derived database under the same licence.
 
+### Sea floor (GEBCO)
+
+The "samples deeper than the sea floor" warning (project STATS tab, QC state of the project lists) compares the depth each sample reaches, converted from its maximum pressure, with the sea floor at the position it uses. A sample is reported when it goes deeper than the deepest sea floor within 2 km by more than 10 m and 5 %, or when there is only land within 2 km. Lakes (Natural Earth 1:10m) are never reported: GEBCO does not give their depth.
+
+The sea floor is the [GEBCO_2026 sub-ice grid](https://www.gebco.net/data-products/gridded-bathymetry-data), brought from 15" to 30" by keeping the deepest cells. It is not in the image: it lives in `<DATA_STORAGE_FOLDER>/map/seafloor.bin`, 256 MB. Format: `src/infra/geography/seafloor-grid.ts`.
+
+**A server builds it itself**, at the first start without it. Once listening, the API downloads GEBCO (4.4 GB from `https://dap.ceda.ac.uk`: the server needs outgoing HTTPS and 5 GB of free disk) next to that file, builds it in a separate process (about 4 minutes after the download), then deletes the zip. Meanwhile no sample is reported by this warning; the file is used within a minute once complete, without a restart. Follow it in the container logs:
+
+```bash
+docker compose logs api | grep "Sea floor:"
+```
+
+A failed download or build is logged and tried again at the next start, nothing else is affected. `SEAFLOOR_AUTO_BUILD=false` turns it off; it is off by default with `NODE_ENV=DEV`, where each nodemon restart would cut the download short. To build it by hand (local development, a server without internet access), download the zip (address in `src/infra/geography/seafloor-install.ts`), then:
+
+```bash
+npm run map:build-seafloor -- gebco_2026_sub_ice_topo_geotiff.zip              # into <DATA_STORAGE_FOLDER>/map/seafloor.bin
+npm run map:build-seafloor -- gebco_2026_sub_ice_topo_geotiff.zip ./seafloor.bin   # to copy to a server, into data_storage/map/
+```
+
+GEBCO publishes a new grid each year: to follow it, change the address, delete the file and restart (the API keeps the former one in use until then).
+
+**Licence**: public domain, the source must be acknowledged: GEBCO Bathymetric Compilation Group 2026, The GEBCO_2026 Grid, [doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not to be used for navigation.
+
 ### Database
 
 EcoPart uses **SQLite** as its database. The database file location is configured via the `DBSOURCE_FOLDER` and `DBSOURCE_NAME` environment variables in the `.env` file.

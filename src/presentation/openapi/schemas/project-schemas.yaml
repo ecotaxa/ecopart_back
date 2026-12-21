@@ -432,16 +432,18 @@ components:
         ctd_longitude: { type: number, nullable: true }
         use_ctd_coordinates: { type: boolean, description: Which of the two positions the project uses as the sample position. }
         coordinates_mismatch: { type: boolean, description: Both positions are known and more than 5 km apart. }
-        on_land: { type: boolean, description: "The position used is on land (Natural Earth 1:10m land minus its lakes), more than 2 km from the sea or a lake." }
-      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, on_land]
+        max_depth_m: { type: integer, nullable: true, description: Depth reached by the sample, from its maximum pressure. Null when the pressure or the position is unknown. }
+        seafloor_depth_m: { type: integer, nullable: true, description: "Deepest sea floor within 2 km of the position used (GEBCO_2026 sub-ice), in metres below sea level: 0 on land, null when unknown (on or next to a lake, GEBCO not installed, no position)." }
+        below_seafloor: { type: boolean, description: "The position used is on land, or the sample goes deeper than the sea floor there by more than 10 m and 5 %." }
+      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, max_depth_m, seafloor_depth_m, below_seafloor]
     ProjectStatsMap:
       type: object
       properties:
         samples: { type: array, items: { $ref: "#/components/schemas/ProjectStatsMapSample" } }
         nb_samples_without_ctd: { type: integer }
         nb_coordinates_mismatches: { type: integer }
-        nb_samples_on_land: { type: integer, description: Samples whose position used is on land. }
-      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land]
+        nb_samples_below_seafloor: { type: integer, description: Samples deeper than the sea floor at their position, or on land. }
+      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor]
     ProjectStatsSamples:
       type: object
       properties:
@@ -561,11 +563,11 @@ components:
       properties:
         code:
           type: string
-          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_on_land, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
+          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_below_seafloor, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
           description: >-
             The warning of the STATS tab: samples imported since the last raw backup, samples without CTD
-            file, samples whose CTD position is more than 5 km from their own, samples whose position is on land
-            (more than 2 km from the sea or a lake), samples with other instrument
+            file, samples whose CTD position is more than 5 km from their own, samples deeper than the sea
+            floor at their position or on land (GEBCO), samples with other instrument
             parameters than the rest of the project, samples with objects outside the size classes of the
             instrument, suspicious sampling dates (before 2008, in the future, unreadable), samples spanning
             more than a year, suspicious pressures (below -5 dbar, above 6500 dbar, depth samples without

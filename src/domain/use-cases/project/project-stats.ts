@@ -4,7 +4,7 @@ import { ProjectQcStateModel, ProjectQcWarning, ProjectQcWarningCode, ProjectSta
 import { computeProjectPrivacy, privacyMilestones } from "../../utils/project-privacy";
 import { classificationSharesOf, objectCountsOf, toSampleStat, totalOf } from "../explore/explore-ecotaxa";
 import { esdMm } from "../export/binned-computation";
-import { LandMask } from "../../interfaces/geography/land-mask";
+import { Bathymetry } from "../../interfaces/geography/bathymetry";
 
 /* The pure part of a project's statistics: what each section of the STATS tab shows, and its
  * warnings, computed from the light sample rows without any further IO. */
@@ -47,12 +47,15 @@ export const INSTRUMENT_PARAMETERS: (keyof ProjectStatsSampleRow)[] = [
     "instrument_settings_acq_exposure",
 ];
 
-// A position on land counts only this far from the water: the 1:10m coastline closes the narrow bays,
-// straits and harbours a coastal station can sit in, never by more than a kilometre.
-export const LAND_MARGIN_KM = 2;
+// A sample is compared with the deepest sea floor this close to its position: the GEBCO cells are
+// 460 m wide, and a coastal station or a slope would otherwise be judged on the cell next to it.
+export const SEAFLOOR_RADIUS_KM = 2;
+// ...and deeper than it by more than this: GEBCO is interpolated between soundings, a cast close to
+// the bottom must not be flagged for the error of the grid.
+export const SEAFLOOR_TOLERANCE_M = 10;
+export const SEAFLOOR_TOLERANCE_RATIO = 0.05;
 
 const EARTH_RADIUS_KM = 6371;
-const KM_PER_DEGREE = EARTH_RADIUS_KM * Math.PI / 180;
 
 const isFinite = (value: number | null | undefined): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -74,31 +77,38 @@ export function countStations(samples: ProjectStatsSampleRow[]): number {
     return stations.size;
 }
 
-// On land, and still on land LAND_MARGIN_KM away in each of eight directions.
-export function isInland(land: LandMask, latitude: number, longitude: number): boolean {
-    if (!land.isOnLand(latitude, longitude)) return false;
-    const margin_latitude = LAND_MARGIN_KM / KM_PER_DEGREE;
-    const margin_longitude = margin_latitude / Math.max(Math.cos(latitude * Math.PI / 180), 0.01);
-    for (let direction = 0; direction < 8; direction++) {
-        const angle = direction * Math.PI / 4;
-        const probe_latitude = Math.max(-90, Math.min(90, latitude + margin_latitude * Math.cos(angle)));
-        if (!land.isOnLand(probe_latitude, longitude + margin_longitude * Math.sin(angle))) return false;
-    }
-    return true;
+// Depth in metres of a pressure in dbar at a latitude (Fofonoff & Millard, UNESCO 1983): 1 % less
+// than the pressure at the surface, 3 % at 10 000 dbar.
+export function depthOfPressureM(pressure: number, latitude: number): number {
+    const x = Math.sin(latitude * Math.PI / 180) ** 2;
+    const gravity = 9.780318 * (1 + (5.2788e-3 + 2.36e-5 * x) * x) + 1.092e-6 * pressure;
+    return (((-1.82e-15 * pressure + 2.279e-10) * pressure - 2.2512e-5) * pressure + 9.72659) * pressure / gravity;
 }
 
-export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: LandMask): ProjectStatsMap {
+// Whether a sample reaches below the sea floor at the position used. On land the sea floor is at 0
+// and any sample is below it, even without a known pressure.
+export function seafloorCheck(sample: Pick<ProjectStatsSampleRow, "latitude" | "longitude" | "max_pressure">, bathymetry: Bathymetry): Pick<ProjectStatsMapSample, "max_depth_m" | "seafloor_depth_m" | "below_seafloor"> {
+    const { latitude, longitude, max_pressure } = sample;
+    if (!isFinite(latitude) || !isFinite(longitude)) return { max_depth_m: null, seafloor_depth_m: null, below_seafloor: false };
+    const max_depth_m = isFinite(max_pressure) ? Math.round(depthOfPressureM(max_pressure, latitude)) : null;
+    const seafloor_depth_m = bathymetry.deepestSeafloorM(latitude, longitude, SEAFLOOR_RADIUS_KM);
+    const below_seafloor = seafloor_depth_m !== null && (seafloor_depth_m === 0
+        || (max_depth_m !== null && max_depth_m > seafloor_depth_m + Math.max(SEAFLOOR_TOLERANCE_M, SEAFLOOR_TOLERANCE_RATIO * seafloor_depth_m)));
+    return { max_depth_m, seafloor_depth_m, below_seafloor };
+}
+
+export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], bathymetry: Bathymetry): ProjectStatsMap {
     let nb_samples_without_ctd = 0;
     let nb_coordinates_mismatches = 0;
-    let nb_samples_on_land = 0;
+    let nb_samples_below_seafloor = 0;
     const points: ProjectStatsMapSample[] = samples.map(sample => {
         if (!sample.ctd_imported) nb_samples_without_ctd++;
         const both_known = isFinite(sample.sample_latitude) && isFinite(sample.sample_longitude) && isFinite(sample.ctd_latitude) && isFinite(sample.ctd_longitude);
         const coordinates_mismatch = both_known
             && distanceKm(sample.sample_latitude as number, sample.sample_longitude as number, sample.ctd_latitude as number, sample.ctd_longitude as number) > COORDINATES_MISMATCH_KM;
         if (coordinates_mismatch) nb_coordinates_mismatches++;
-        const on_land = isFinite(sample.latitude) && isFinite(sample.longitude) && isInland(land, sample.latitude, sample.longitude);
-        if (on_land) nb_samples_on_land++;
+        const seafloor = seafloorCheck(sample, bathymetry);
+        if (seafloor.below_seafloor) nb_samples_below_seafloor++;
         return {
             sample_id: sample.sample_id,
             sample_name: sample.sample_name,
@@ -108,10 +118,10 @@ export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], land: Lan
             ctd_longitude: sample.ctd_longitude,
             use_ctd_coordinates: sample.use_ctd_coordinates,
             coordinates_mismatch,
-            on_land,
+            ...seafloor,
         };
     });
-    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_on_land };
+    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor };
 }
 
 // The samples whose instrument parameters differ from the most common combination of the project
@@ -302,7 +312,7 @@ export function buildProjectStatsEcoTaxa(summary: ExploreEcoTaxaSummary, samples
 // What the warnings of the STATS tab are read from: a full statistics response, or only its counts.
 export interface ProjectQcInputs {
     raw_backup: Pick<ProjectStatsRawBackup, "nb_samples_not_backed_up"> | null;
-    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_on_land">;
+    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_below_seafloor">;
     samples: Pick<ProjectStatsSamples, "nb_instrument_parameter_mismatches" | "nb_object_size_mismatches" | "nb_suspicious_dates" | "time_span_over_a_year" | "nb_suspicious_pressures" | "unfiltered_uvp5hd">;
     ecotaxa: Pick<ProjectStatsEcoTaxa, "linked" | "nb_samples_not_imported" | "classification_completed">;
 }
@@ -315,7 +325,7 @@ export function buildProjectQcWarnings(stats: ProjectQcInputs): ProjectQcWarning
     if (stats.raw_backup && stats.raw_backup.nb_samples_not_backed_up > 0) warnings.push({ code: "samples_not_backed_up", nb_samples: stats.raw_backup.nb_samples_not_backed_up });
     if (stats.map.nb_samples_without_ctd > 0) warnings.push({ code: "samples_without_ctd", nb_samples: stats.map.nb_samples_without_ctd });
     if (stats.map.nb_coordinates_mismatches > 0) warnings.push({ code: "coordinates_mismatches", nb_samples: stats.map.nb_coordinates_mismatches });
-    if (stats.map.nb_samples_on_land > 0) warnings.push({ code: "samples_on_land", nb_samples: stats.map.nb_samples_on_land });
+    if (stats.map.nb_samples_below_seafloor > 0) warnings.push({ code: "samples_below_seafloor", nb_samples: stats.map.nb_samples_below_seafloor });
     if (stats.samples.nb_instrument_parameter_mismatches > 0) warnings.push({ code: "instrument_parameter_mismatches", nb_samples: stats.samples.nb_instrument_parameter_mismatches });
     if (stats.samples.nb_object_size_mismatches > 0) warnings.push({ code: "object_size_mismatches", nb_samples: stats.samples.nb_object_size_mismatches });
     if (stats.samples.nb_suspicious_dates > 0) warnings.push({ code: "suspicious_dates", nb_samples: stats.samples.nb_suspicious_dates });
@@ -354,12 +364,12 @@ export function storedEcoTaxaSummary(samples: ProjectStatsSampleRow[], stored: S
 
 // The QC state of a project in the project lists: the warnings of its STATS tab, from the same
 // rows, with the EcoTaxa classification as last stored.
-export function buildProjectQcState(project: ProjectResponseModel, samples: ProjectStatsSampleRow[], stored: StoredEcoTaxaStats[], with_raw_backup: boolean, land: LandMask, now: Date): ProjectQcStateModel {
+export function buildProjectQcState(project: ProjectResponseModel, samples: ProjectStatsSampleRow[], stored: StoredEcoTaxaStats[], with_raw_backup: boolean, bathymetry: Bathymetry, now: Date): ProjectQcStateModel {
     if (samples.length === 0) return { project_id: project.project_id, qc_state: "empty", warnings: [] };
     const linked = project.ecotaxa_project_id !== null && project.ecotaxa_instance_id !== null;
     const warnings = buildProjectQcWarnings({
         raw_backup: with_raw_backup ? buildProjectStatsRawBackup(project, samples) : null,
-        map: buildProjectStatsMap(samples, land),
+        map: buildProjectStatsMap(samples, bathymetry),
         samples: buildProjectStatsSamples(null, samples, project, now),
         ecotaxa: buildProjectStatsEcoTaxa(storedEcoTaxaSummary(samples, stored), samples, linked),
     });
@@ -372,7 +382,7 @@ export const SAMPLE_QC_WARNING_CODES = [
     "samples_not_backed_up",
     "samples_without_ctd",
     "coordinates_mismatches",
-    "samples_on_land",
+    "samples_below_seafloor",
     "instrument_parameter_mismatches",
     "object_size_mismatches",
     "suspicious_dates",
@@ -385,12 +395,12 @@ export const isSampleQcWarningCode = (code: unknown): code is SampleQcWarningCod
     typeof code === "string" && (SAMPLE_QC_WARNING_CODES as readonly string[]).includes(code);
 
 // The samples a warning of the STATS tab counts, picked out as it counts them.
-export function qcWarningSampleIds(code: SampleQcWarningCode, project: ProjectResponseModel, samples: ProjectStatsSampleRow[], land: LandMask, now: Date): number[] {
+export function qcWarningSampleIds(code: SampleQcWarningCode, project: ProjectResponseModel, samples: ProjectStatsSampleRow[], bathymetry: Bathymetry, now: Date): number[] {
     switch (code) {
         case "samples_not_backed_up": return notBackedUpSampleIds(project, samples);
         case "samples_without_ctd": return samples.filter(sample => !sample.ctd_imported).map(sample => sample.sample_id);
-        case "coordinates_mismatches": return buildProjectStatsMap(samples, land).samples.filter(point => point.coordinates_mismatch).map(point => point.sample_id);
-        case "samples_on_land": return buildProjectStatsMap(samples, land).samples.filter(point => point.on_land).map(point => point.sample_id);
+        case "coordinates_mismatches": return buildProjectStatsMap(samples, bathymetry).samples.filter(point => point.coordinates_mismatch).map(point => point.sample_id);
+        case "samples_below_seafloor": return buildProjectStatsMap(samples, bathymetry).samples.filter(point => point.below_seafloor).map(point => point.sample_id);
         case "instrument_parameter_mismatches": return instrumentParameterMismatchSampleIds(samples);
         case "object_size_mismatches": return objectSizeMismatchSampleIds(samples, project.instrument_model);
         case "suspicious_dates": return suspiciousDateSampleIds(samples, now);

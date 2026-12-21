@@ -24,8 +24,7 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 
 ## Maps
 
-- The "samples on land" warning (project STATS tab, QC state of the project lists) still uses Natural Earth 1:10m with a 2 km margin (`natural-earth-land-mask.ts`), while the maps draw the OpenStreetMap coast once zoomed in (17 Dec 2026). A sample within 2 km of the coast is never flagged, even on land. To decide: read the level 2 land tiles (6 m) with a margin of about 100 m, and fall back on Natural Earth where the tiles are not installed.
-- Lakes: the OpenStreetMap land polygons count lakes as land (the Caspian aside), as the 1:50m map did: a profile in a lake is drawn on land. The warning takes the Natural Earth lakes out.
+- Lakes: the OpenStreetMap land polygons count lakes as land (the Caspian aside), as the 1:50m map did: a profile in a lake is drawn on land. The sea floor is unknown there (Natural Earth lakes), so no warning either.
 - The land tiles are refreshed by hand (README, Map land tiles); nothing tells that a server has none, the maps then silently keep the 1:50m coast.
 
 ## Organisations

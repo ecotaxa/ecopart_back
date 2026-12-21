@@ -55,14 +55,16 @@ export interface ProjectStatsMapSample {
     ctd_longitude: number | null;
     use_ctd_coordinates: boolean;             // which of the two the project uses as the sample position
     coordinates_mismatch: boolean;            // both known and more than COORDINATES_MISMATCH_KM apart
-    on_land: boolean;                         // the position used is on land, more than LAND_MARGIN_KM from the sea or a lake
+    max_depth_m: number | null;               // from the maximum pressure; null when it or the position is unknown
+    seafloor_depth_m: number | null;          // deepest GEBCO sea floor within SEAFLOOR_RADIUS_KM of the position used: 0 on land, null when unknown (lakes)
+    below_seafloor: boolean;                  // on land, or deeper than the sea floor beyond the tolerance
 }
 
 export interface ProjectStatsMap {
     samples: ProjectStatsMapSample[];
     nb_samples_without_ctd: number;
     nb_coordinates_mismatches: number;
-    nb_samples_on_land: number;
+    nb_samples_below_seafloor: number;
 }
 
 export interface ProjectStatsSamples {
@@ -127,7 +129,7 @@ export type ProjectQcWarningCode =
     | "samples_not_backed_up"
     | "samples_without_ctd"
     | "coordinates_mismatches"
-    | "samples_on_land"
+    | "samples_below_seafloor"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"

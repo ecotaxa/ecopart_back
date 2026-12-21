@@ -124,7 +124,9 @@ import { BcryptAdapter } from '../../src/infra/cryptography/bcript'
 import { JwtAdapter } from '../../src/infra/auth/jsonwebtoken'
 import { NodemailerAdapter } from '../../src/infra/mailer/nodemailer'
 import { CountriesAdapter } from '../../src/infra/countries/country'
-import { NaturalEarthLandMask } from '../../src/infra/geography/natural-earth-land-mask'
+import { Bathymetry } from '../../src/domain/interfaces/geography/bathymetry'
+
+const UNKNOWN_SEAFLOOR: Bathymetry = { deepestSeafloorM: () => null }
 import { FsAdapter } from '../../src/infra/files/fs'
 import { MigrationManager } from '../../src/data/migrations/migration-manager'
 
@@ -314,14 +316,14 @@ describeE2E("End-to-end: UVP5 import (samples / CTD / EcoTaxa, with and without 
             new CreateProject(userRepo, projectRepo, instrumentModelRepo, privilegeRepo, ecotaxaAccountRepo, fsStorage, 'data_storage/ecopart_data_to_import/'),
             new DeleteProject(userRepo, projectRepo, privilegeRepo, sampleRepo, ecotaxaAccountRepo, taskRepo),
             new UpdateProject(userRepo, projectRepo, instrumentModelRepo, privilegeRepo, ecotaxaAccountRepo, sampleRepo, 'data_storage/ecopart_data_to_import/'),
-            new SearchProject(userRepo, projectRepo, searchRepo, instrumentModelRepo, privilegeRepo, sampleRepo, new NaturalEarthLandMask()),
+            new SearchProject(userRepo, projectRepo, searchRepo, instrumentModelRepo, privilegeRepo, sampleRepo, UNKNOWN_SEAFLOOR),
             new GetProject(userRepo, projectRepo, privilegeRepo),
             new BackupProject(userRepo, privilegeRepo, projectRepo, taskRepo, fsStorage),
             new ExportBackupedProject(userRepo, privilegeRepo, projectRepo, taskRepo, fsStorage, exportDir, "http://localhost:0"),
             new ListImportableSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, fsStorage),
             new ImportSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, taskRepo, fsStorage),
             new DeleteSample(userRepo, sampleRepo, privilegeRepo, ecotaxaAccountRepo, projectRepo, taskRepo),
-            new SearchSamples(userRepo, sampleRepo, searchRepo, instrumentModelRepo, privilegeRepo, projectRepo, { isOnLand: () => false }),
+            new SearchSamples(userRepo, sampleRepo, searchRepo, instrumentModelRepo, privilegeRepo, projectRepo, { deepestSeafloorM: () => null }),
             new ListImportableEcoTaxaSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, fsStorage),
             new ImportEcoTaxaSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, taskRepo, ecotaxaAccountRepo, fsStorage),
             new DeleteEcoTaxaSamples(userRepo, sampleRepo, privilegeRepo, ecotaxaAccountRepo, projectRepo),
@@ -337,8 +339,8 @@ describeE2E("End-to-end: UVP5 import (samples / CTD / EcoTaxa, with and without 
             new PreviewSamplesQcGraphs(userRepo, sampleRepo, projectRepo, privilegeRepo, fsStorage),
             new SelectSampleCoordinates(userRepo, sampleRepo, privilegeRepo),
             new GetSample(userRepo, sampleRepo, privilegeRepo, projectRepo),
-            new GetProjectStats(userRepo, projectRepo, privilegeRepo, sampleRepo, taskRepo, new ExploreEcoTaxaService(ecotaxaAccountRepo, sampleRepo, projectRepo), new NaturalEarthLandMask()),
-            new GetProjectsQcStates(userRepo, projectRepo, privilegeRepo, sampleRepo, new NaturalEarthLandMask()),
+            new GetProjectStats(userRepo, projectRepo, privilegeRepo, sampleRepo, taskRepo, new ExploreEcoTaxaService(ecotaxaAccountRepo, sampleRepo, projectRepo), UNKNOWN_SEAFLOOR),
+            new GetProjectsQcStates(userRepo, projectRepo, privilegeRepo, sampleRepo, UNKNOWN_SEAFLOOR),
         )
 
         const taskMiddleware = TaskRouter(
