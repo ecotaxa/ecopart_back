@@ -2294,6 +2294,7 @@ export default function ProjectRouter(
      *       | `sample_type_id` | number | |
      *       | `sample_type_label` | string | Computed — resolved to `sample_type_id` |
      *       | `visual_qc_status_label` | string | Computed — resolved to `visual_qc_status_id` |
+     *       | `qc_warning` | string | Computed, `=` only — the samples one warning of the STATS tab counts: `samples_not_backed_up` (refused to a user without privilege on the project), `samples_without_ctd`, `coordinates_mismatches`, `samples_on_land`, `instrument_parameter_mismatches`, `object_size_mismatches`, `suspicious_dates`, `suspicious_pressures`, `samples_not_imported_in_ecotaxa` |
      *
      *       **Pagination** — Use query parameters `page` (default 1) and `limit` (default 10).
      *
@@ -2332,6 +2333,9 @@ export default function ProjectRouter(
      *             - field: "visual_qc_status_label"
      *               operator: "="
      *               value: "PENDING"
+     *             - field: "qc_warning"
+     *               operator: "="
+     *               value: "object_size_mismatches"
      *     responses:
      *       200:
      *         description: Paginated filtered list of samples.
@@ -2384,6 +2388,8 @@ export default function ProjectRouter(
             else if (err.message.includes("Invalid sorting statement")) res.status(422).send({ errors: [err.message] })
             else if (err.message === ("Sample type not found")) res.status(404).send({ errors: [err.message] })
             else if (err.message === ("Visual QC status not found")) res.status(404).send({ errors: [err.message] })
+            else if (err.message.includes("Unknown QC warning in filter")) res.status(422).send({ errors: [err.message] })
+            else if (err.message === "Logged user cannot see the raw backup state of this project") res.status(403).send({ errors: [err.message] })
             else if (err.message.includes("Unauthorized sort_by:")) res.status(422).send({ errors: [err.message] })
             else if (err.message.includes("Unauthorized order_by:")) res.status(422).send({ errors: [err.message] })
             else if (err.message.includes("Unauthorized or unexisting parameters :")) res.status(422).send({ errors: [err.message] })

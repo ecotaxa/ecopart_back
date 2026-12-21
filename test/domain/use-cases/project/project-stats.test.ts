@@ -20,6 +20,9 @@ import {
     MIN_PLAUSIBLE_PRESSURE_DBAR,
     summarizeAcquisitionFrequencies,
     collectSamplingDates,
+    instrumentParameterMismatchSampleIds,
+    isSampleQcWarningCode,
+    qcWarningSampleIds,
 } from "../../../../src/domain/use-cases/project/project-stats";
 import { LandMask } from "../../../../src/domain/interfaces/geography/land-mask";
 import { exploreProject, projectStatsSample } from "../explore/explore-fixtures";
@@ -405,5 +408,51 @@ describe("Project statistics builders", () => {
                 classification_completed: false,
             });
         });
+    });
+});
+
+describe("qcWarningSampleIds", () => {
+    const project = exploreProject(1, "open", { instrument_model: "UVP6LP", last_backup_utc_date_time: "2024-07-15T00:00:00Z" });
+    const sample = (sample_id: number, overrides: Parameters<typeof projectStatsSample>[0] = {}) => projectStatsSample({ sample_id, ...overrides });
+
+    test("the samples each warning counts", () => {
+        const samples = [
+            sample(1, { ctd_imported: true, ecotaxa_sample_imported: true }),
+            sample(2, { sampling_utc_date_time: "2001-01-01T00:00:00Z", sample_creation_utc_date_time: "2024-08-01T00:00:00Z" }),
+            sample(3, { max_pressure: MAX_PLAUSIBLE_PRESSURE_DBAR + 1, ctd_imported: true }),
+            sample(4, { particle_max_area_px: 1e9, ecotaxa_sample_imported: true, ctd_imported: true }),
+        ];
+        expect(qcWarningSampleIds("samples_without_ctd", project, samples, SEA, NOW)).toEqual([2]);
+        expect(qcWarningSampleIds("samples_not_imported_in_ecotaxa", project, samples, SEA, NOW)).toEqual([2, 3]);
+        expect(qcWarningSampleIds("suspicious_dates", project, samples, SEA, NOW)).toEqual([2]);
+        expect(qcWarningSampleIds("suspicious_pressures", project, samples, SEA, NOW)).toEqual([3]);
+        expect(qcWarningSampleIds("object_size_mismatches", project, samples, SEA, NOW)).toEqual([4]);
+        expect(qcWarningSampleIds("samples_not_backed_up", project, samples, SEA, NOW)).toEqual([2]);
+        expect(qcWarningSampleIds("samples_not_backed_up", { ...project, last_backup_utc_date_time: null }, samples, SEA, NOW)).toEqual([1, 2, 3, 4]);
+    });
+
+    test("positions: mismatching ones and those on land", () => {
+        const samples = [
+            sample(1, { ctd_latitude: 43.4, ctd_longitude: 7.87 }),
+            sample(2, { ctd_latitude: 44, ctd_longitude: 7.87 }),
+            sample(3, { latitude: 45, longitude: 5 }),
+        ];
+        expect(qcWarningSampleIds("coordinates_mismatches", project, samples, SEA, NOW)).toEqual([2]);
+        expect(qcWarningSampleIds("samples_on_land", project, samples, ISLAND, NOW)).toEqual([3]);
+    });
+
+    test("as many as the STATS tab counts", () => {
+        const samples = [sample(1), sample(2), sample(3, { instrument_settings_aa: 2400 }), sample(4, { instrument_serial_number: "000009LP" })];
+        expect(instrumentParameterMismatchSampleIds(samples)).toEqual([3, 4]);
+        expect(instrumentParameterMismatchSampleIds(samples)).toHaveLength(countInstrumentParameterMismatches(samples));
+        // On a tie, the combination met first is the reference
+        expect(instrumentParameterMismatchSampleIds([sample(1), sample(2, { instrument_settings_aa: 2400 })])).toEqual([2]);
+    });
+
+    test("only the warnings about some samples have samples", () => {
+        expect(isSampleQcWarningCode("object_size_mismatches")).toBe(true);
+        expect(isSampleQcWarningCode("time_span_over_a_year")).toBe(false);
+        expect(isSampleQcWarningCode("classification_uncompleted")).toBe(false);
+        expect(isSampleQcWarningCode(3)).toBe(false);
     });
 });

@@ -9,6 +9,13 @@ import { SearchSamplesUseCase } from "../../interfaces/use-cases/sample/search-s
 import { PublicSampleModel } from "../../entities/sample";
 import { ProjectRepository } from "../../interfaces/repositories/project-repository";
 import { isProjectActionAllowed, privacyOf, ProjectAccessPolicy } from "../project/project-access";
+import { ProjectResponseModel } from "../../entities/project";
+import { LandMask } from "../../interfaces/geography/land-mask";
+import { isSampleQcWarningCode, qcWarningSampleIds } from "../project/project-stats";
+
+// The filter on the samples of one warning of the STATS tab ({ field: "qc_warning", operator: "=",
+// value: "<warning code>" }), on the samples of one project only.
+export const QC_WARNING_FILTER_FIELD = "qc_warning";
 
 export class SearchSamples implements SearchSamplesUseCase {
     userRepository: UserRepository
@@ -18,8 +25,10 @@ export class SearchSamples implements SearchSamplesUseCase {
     privilegeRepository: PrivilegeRepository
     projectRepository: ProjectRepository
     private readonly access: ProjectAccessPolicy
+    private readonly land: LandMask
+    private readonly now: () => Date
 
-    constructor(userRepository: UserRepository, sampleRepository: SampleRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, projectRepository: ProjectRepository) {
+    constructor(userRepository: UserRepository, sampleRepository: SampleRepository, searchRepository: SearchRepository, instrumentModelRepository: InstrumentModelRepository, privilegeRepository: PrivilegeRepository, projectRepository: ProjectRepository, land: LandMask, now: () => Date = () => new Date()) {
         this.userRepository = userRepository
         this.sampleRepository = sampleRepository
         this.searchRepository = searchRepository
@@ -27,6 +36,8 @@ export class SearchSamples implements SearchSamplesUseCase {
         this.privilegeRepository = privilegeRepository
         this.projectRepository = projectRepository
         this.access = new ProjectAccessPolicy(userRepository, privilegeRepository)
+        this.land = land
+        this.now = now
     }
     async execute(current_user: UserUpdateModel, options: SearchOptions, filters: FilterSearchOptions[], project_id?: number): Promise<{ samples: PublicSampleModel[], search_info: SearchInfo }> {
 
@@ -34,10 +45,22 @@ export class SearchSamples implements SearchSamplesUseCase {
         await this.userRepository.ensureUserCanBeUsed(current_user.user_id);
 
         const is_cross_project = project_id === undefined || project_id === null;
-        if (!is_cross_project) await this.ensureUserCanGet(current_user, project_id);
+        const project = is_cross_project ? null : await this.ensureUserCanGet(current_user, project_id);
 
         // Prepare search options
         let prepared_options: PreparedSearchOptions = this.prepareSearchOptions(options, filters);
+
+        // The samples of one warning of the STATS tab, picked out as the tab counts them
+        const qc_filter = prepared_options.filter.find(f => f.field === QC_WARNING_FILTER_FIELD);
+        if (qc_filter) {
+            prepared_options.filter = prepared_options.filter.filter(f => f.field !== QC_WARNING_FILTER_FIELD);
+            const sample_ids = await this.qcWarningSampleIds(current_user, project, qc_filter);
+            // Do not rely on how the data source handles an empty IN
+            if (sample_ids.length === 0) {
+                return { search_info: this.searchRepository.formatSearchInfo({ total: 0, items: [] }, prepared_options), samples: [] };
+            }
+            prepared_options.filter.push({ field: "sample_id", operator: "IN", value: sample_ids });
+        }
 
         // Apply additional filters
         prepared_options = await this.applyAdditionalFilters(current_user, prepared_options, project_id);
@@ -64,12 +87,27 @@ export class SearchSamples implements SearchSamplesUseCase {
 
     // Samples are "figures" in the access matrix: members and managers always, other users once
     // the project is visible.
-    private async ensureUserCanGet(current_user: UserUpdateModel, project_id: number): Promise<void> {
+    private async ensureUserCanGet(current_user: UserUpdateModel, project_id: number): Promise<ProjectResponseModel> {
         const project = await this.projectRepository.getProject({ project_id: Number(project_id) });
         if (!project) throw new Error("Cannot find project");
         if (!await this.access.can(current_user.user_id, project, "figures")) {
             throw new Error("Logged user cannot access this project");
         }
+        return project;
+    }
+
+    // The samples of the project a warning of its STATS tab counts. The raw backup state stays
+    // hidden from a user without privilege on the project, as in the STATS tab.
+    private async qcWarningSampleIds(current_user: UserUpdateModel, project: ProjectResponseModel | null, filter: FilterSearchOptions): Promise<number[]> {
+        if (!project) throw new Error("The qc_warning filter needs a project");
+        if (filter.operator !== "=" || !isSampleQcWarningCode(filter.value)) {
+            throw new Error(`Unknown QC warning in filter: ${JSON.stringify(filter.value)}`);
+        }
+        if (filter.value === "samples_not_backed_up" && await this.access.roleOf(current_user.user_id, project.project_id) === "user") {
+            throw new Error("Logged user cannot see the raw backup state of this project");
+        }
+        const samples = await this.sampleRepository.getProjectStatsSamples(project.project_id);
+        return qcWarningSampleIds(filter.value, project, samples, this.land, this.now());
     }
 
     // The projects the user has a privilege on, plus those open enough for anyone to look into.

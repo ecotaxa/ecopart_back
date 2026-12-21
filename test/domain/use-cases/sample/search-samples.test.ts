@@ -15,6 +15,7 @@ import { sampleModel_1 } from "../../../entities/sample";
 import { ProjectRepository } from "../../../../src/domain/interfaces/repositories/project-repository";
 import { ProjectResponseModel } from "../../../../src/domain/entities/project";
 import { MockProjectRepository } from "../../../mocks/project-mock";
+import { projectStatsSample } from "../explore/explore-fixtures";
 
 // Privacy inputs of a project that is still private, resp. already visible, in 2026
 const privateProject = (project_id: number) => ({ project_id, oldest_sample_utc_date_time: "2026-10-01T00:00:00Z", privacy_duration: 1200, visible_duration: 1, public_duration: 1 } as ProjectResponseModel);
@@ -37,7 +38,7 @@ beforeEach(async () => {
     mockPrivilegeRepository = new MockPrivilegeRepository()
     mockProjectRepository = new MockProjectRepository()
 
-    searchSamplesUseCase = new SearchSamples(mockUserRepository, mockSampleRepository, mockSearchRepository, mockInstrumentRepository, mockPrivilegeRepository, mockProjectRepository);
+    searchSamplesUseCase = new SearchSamples(mockUserRepository, mockSampleRepository, mockSearchRepository, mockInstrumentRepository, mockPrivilegeRepository, mockProjectRepository, { isOnLand: () => false }, () => new Date("2026-12-17T00:00:00Z"));
 
     jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(false)
     jest.spyOn(mockPrivilegeRepository, "isGranted").mockResolvedValue(true)
@@ -546,5 +547,63 @@ describe("Search Task Use Case", () => {
             expect(passedOptions.limit).toEqual(largeLimit)
             expect(passedOptions.page).toEqual(1)
         });
+    });
+});
+
+describe("filter on a warning of the STATS tab", () => {
+    const current_user: UserUpdateModel = { user_id: 1 };
+    const options = (): SearchOptions => ({ page: 1, limit: 10, sort_by: "asc(sample_id)" });
+    const qc = (value: unknown): FilterSearchOptions[] => [{ field: "qc_warning", operator: "=", value: value as string }];
+
+    beforeEach(() => {
+        jest.spyOn(mockUserRepository, "ensureUserCanBeUsed").mockResolvedValue();
+        jest.spyOn(mockSearchRepository, "formatFilters").mockImplementation(filters => filters);
+        jest.spyOn(mockSearchRepository, "formatSortBy").mockImplementation(() => [{ sort_by: "sample_id", order_by: "asc" }]);
+        jest.spyOn(mockSearchRepository, "formatSearchInfo").mockImplementation(() => ({ total: 0, limit: 10, total_on_page: 0, page: 1, pages: 0 }));
+        jest.spyOn(mockSampleRepository, "standardGetSamples").mockResolvedValue({ total: 0, items: [] });
+        jest.spyOn(mockSampleRepository, "getProjectStatsSamples").mockResolvedValue([
+            projectStatsSample({ sample_id: 11, ctd_imported: true }),
+            projectStatsSample({ sample_id: 12, ctd_imported: false }),
+            projectStatsSample({ sample_id: 13, ctd_imported: false }),
+        ]);
+    });
+
+    test("is replaced by the ids of the samples of the warning, in the project", async () => {
+        await searchSamplesUseCase.execute(current_user, options(), qc("samples_without_ctd"), 1);
+
+        expect(mockSampleRepository.getProjectStatsSamples).toBeCalledWith(1);
+        const { filter } = (mockSampleRepository.standardGetSamples as jest.Mock).mock.calls[0][0];
+        expect(filter).toEqual([
+            { field: "sample_id", operator: "IN", value: [12, 13] },
+            { field: "project_id", operator: "=", value: 1 },
+        ]);
+    });
+
+    test("a warning without sample: no sample, without searching", async () => {
+        jest.spyOn(mockSampleRepository, "getProjectStatsSamples").mockResolvedValue([projectStatsSample({ sample_id: 11, ctd_imported: true })]);
+
+        await expect(searchSamplesUseCase.execute(current_user, options(), qc("samples_without_ctd"), 1)).resolves.toEqual(expect.objectContaining({ samples: [] }));
+        expect(mockSampleRepository.standardGetSamples).not.toBeCalled();
+    });
+
+    test.each([
+        ["an unknown warning", "not_a_warning"],
+        ["a warning about the whole project", "time_span_over_a_year"],
+    ])("%s is refused", async (_case, value) => {
+        await expect(searchSamplesUseCase.execute(current_user, options(), qc(value), 1)).rejects.toThrow("Unknown QC warning");
+        expect(mockSampleRepository.standardGetSamples).not.toBeCalled();
+    });
+
+    test("is refused on a cross-project search", async () => {
+        await expect(searchSamplesUseCase.execute(current_user, options(), qc("samples_without_ctd"))).rejects.toThrow("The qc_warning filter needs a project");
+    });
+
+    test("the raw backup one is refused to a user without privilege on the project", async () => {
+        jest.spyOn(mockPrivilegeRepository, "isGranted").mockResolvedValue(false);
+        jest.spyOn(mockPrivilegeRepository, "isManager").mockResolvedValue(false);
+        jest.spyOn(mockProjectRepository, "getProject").mockImplementation(({ project_id }) => Promise.resolve(visibleProject(project_id as number)));
+
+        await expect(searchSamplesUseCase.execute(current_user, options(), qc("samples_not_backed_up"), 1)).rejects.toThrow("raw backup");
+        await expect(searchSamplesUseCase.execute(current_user, options(), qc("samples_without_ctd"), 1)).resolves.toBeDefined();
     });
 });

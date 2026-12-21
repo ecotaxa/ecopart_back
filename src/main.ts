@@ -442,7 +442,7 @@ async function getSQLiteDS(): Promise<sqlite3.Database> {
         new ListImportableSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
         import_samples,
         new DeleteSample(user_repo, sample_repo, privilege_repo, ecotaxa_account_repo, project_repo, task_repo),
-        new SearchSamples(user_repo, sample_repo, search_repo, instrument_model_repo, privilege_repo, project_repo),
+        new SearchSamples(user_repo, sample_repo, search_repo, instrument_model_repo, privilege_repo, project_repo, land_mask),
         new ListImportableEcoTaxaSamples(sample_repo, user_repo, privilege_repo, project_repo, config.DATA_STORAGE_FS_STORAGE),
         new ImportEcoTaxaSamples(sample_repo, user_repo, privilege_repo, project_repo, task_repo, ecotaxa_account_repo, config.DATA_STORAGE_FS_STORAGE),
         new DeleteEcoTaxaSamples(user_repo, sample_repo, privilege_repo, ecotaxa_account_repo, project_repo),

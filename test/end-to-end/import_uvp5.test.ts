@@ -321,7 +321,7 @@ describeE2E("End-to-end: UVP5 import (samples / CTD / EcoTaxa, with and without 
             new ListImportableSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, fsStorage),
             new ImportSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, taskRepo, fsStorage),
             new DeleteSample(userRepo, sampleRepo, privilegeRepo, ecotaxaAccountRepo, projectRepo, taskRepo),
-            new SearchSamples(userRepo, sampleRepo, searchRepo, instrumentModelRepo, privilegeRepo, projectRepo),
+            new SearchSamples(userRepo, sampleRepo, searchRepo, instrumentModelRepo, privilegeRepo, projectRepo, { isOnLand: () => false }),
             new ListImportableEcoTaxaSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, fsStorage),
             new ImportEcoTaxaSamples(sampleRepo, userRepo, privilegeRepo, projectRepo, taskRepo, ecotaxaAccountRepo, fsStorage),
             new DeleteEcoTaxaSamples(userRepo, sampleRepo, privilegeRepo, ecotaxaAccountRepo, projectRepo),
