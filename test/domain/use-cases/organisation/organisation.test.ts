@@ -10,6 +10,7 @@ import { DeleteOrganisation } from "../../../../src/domain/use-cases/organisatio
 import { SearchEdmoOrganisations } from "../../../../src/domain/use-cases/organisation/search-edmo-organisations";
 import { SearchRorOrganisations } from "../../../../src/domain/use-cases/organisation/search-ror-organisations";
 import { IdentifyOrganisation } from "../../../../src/domain/use-cases/organisation/identify-organisation";
+import { SuggestRorOrganisations } from "../../../../src/domain/use-cases/user/suggest-ror-organisations";
 import { EdmoWrapper } from "../../../../src/infra/edmo/edmo-wrapper";
 import { RorWrapper } from "../../../../src/infra/ror/ror-wrapper";
 import { MockUserRepository } from "../../../mocks/user-mock";
@@ -244,7 +245,7 @@ describe("MergeOrganisations with ROR ids", () => {
 describe("SearchRorOrganisations", () => {
     test("searches by name, or by id when a ROR id or URL is typed : ok", async () => {
         asAdmin();
-        const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" };
+        const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" };
         const searchSpy = jest.spyOn(ror, "search").mockResolvedValue([villefranche]);
         const getSpy = jest.spyOn(ror, "getById").mockResolvedValueOnce(villefranche).mockResolvedValueOnce(null);
         const useCase = new SearchRorOrganisations(userRepository, ror);
@@ -261,6 +262,21 @@ describe("SearchRorOrganisations", () => {
         const searchSpy = jest.spyOn(ror, "search");
         await expect(new SearchRorOrganisations(userRepository, ror).execute(admin, "villefranche")).rejects.toThrow("Logged user cannot manage organisations");
         expect(searchSpy).toBeCalledTimes(0);
+    });
+});
+
+describe("SuggestRorOrganisations", () => {
+    test("searches the trimmed text, for anybody : ok", async () => {
+        const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" };
+        const searchSpy = jest.spyOn(ror, "search").mockResolvedValue([villefranche]);
+
+        expect(await new SuggestRorOrganisations(ror).execute(" villefranche ")).toEqual([villefranche]);
+        expect(searchSpy).toBeCalledWith("villefranche");
+    });
+
+    test("ROR down : ko", async () => {
+        jest.spyOn(ror, "search").mockRejectedValue(new Error("ROR cannot be reached"));
+        await expect(new SuggestRorOrganisations(ror).execute("villefranche")).rejects.toThrow("ROR cannot be reached");
     });
 });
 
@@ -289,7 +305,7 @@ describe("IdentifyOrganisation", () => {
     test("not in EDMO, found once in ROR: created with the ROR name and id : ok", async () => {
         withOrganisations(organisation_lov);
         const edmoSpy = jest.spyOn(edmo, "findByName").mockResolvedValue([]);
-        jest.spyOn(ror, "findByName").mockResolvedValue([{ ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" }]);
+        jest.spyOn(ror, "findByName").mockResolvedValue([{ ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" }]);
         const createSpy = jest.spyOn(organisationRepository, "createOrganisation").mockResolvedValue(5);
 
         expect(await identify().execute("Villefranche Oceanographic Laboratory")).toBe("Laboratoire d’Océanographie de Villefranche");
@@ -300,7 +316,7 @@ describe("IdentifyOrganisation", () => {
     test("EDMO down: ROR is asked; ambiguous in ROR: the typed name is kept : ok", async () => {
         withOrganisations();
         jest.spyOn(edmo, "findByName").mockRejectedValue(new Error("EDMO cannot be reached"));
-        jest.spyOn(ror, "findByName").mockResolvedValue([{ ror_id: "05r5y6641", name: "A" }, { ror_id: "05jpad840", name: "B" }]);
+        jest.spyOn(ror, "findByName").mockResolvedValue([{ ror_id: "05r5y6641", name: "A", country_name: "France", city: "Villefranche-sur-Mer" }, { ror_id: "05jpad840", name: "B", country_name: "France", city: "Villefranche-sur-Mer" }]);
         const createSpy = jest.spyOn(organisationRepository, "createOrganisation");
 
         expect(await identify().execute("Villefranche")).toBe("Villefranche");
@@ -322,14 +338,14 @@ describe("IdentifyOrganisation", () => {
         withOrganisations({ ...organisation_lov, organisation_name: "Laboratoire d’Océanographie de Villefranche", organisation_ror_id: "05r5y6641" }, organisation_sorbonne,
             { ...organisation_lov, organisation_id: 3, organisation_name: "Institut de la Mer de Villefranche" });
         jest.spyOn(edmo, "findByName").mockResolvedValue([]);
-        const rorSpy = jest.spyOn(ror, "findByName").mockResolvedValueOnce([{ ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" }]);
+        const rorSpy = jest.spyOn(ror, "findByName").mockResolvedValueOnce([{ ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" }]);
         const createSpy = jest.spyOn(organisationRepository, "createOrganisation");
         const updateSpy = jest.spyOn(organisationRepository, "updateOrganisation").mockResolvedValue(1);
 
         expect(await identify().execute("Villefranche Oceanographic Laboratory")).toBe("Laboratoire d’Océanographie de Villefranche");
         expect(updateSpy).toBeCalledTimes(0);
 
-        rorSpy.mockResolvedValueOnce([{ ror_id: "05jpad840", name: "Institut de la Mer de Villefranche" }]);
+        rorSpy.mockResolvedValueOnce([{ ror_id: "05jpad840", name: "Institut de la Mer de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" }]);
         expect(await identify().execute("Villefranche Sea Institute")).toBe("Institut de la Mer de Villefranche");
         expect(updateSpy).toBeCalledWith({ organisation_id: 3, organisation_ror_id: "05jpad840" });
         expect(createSpy).toBeCalledTimes(0);

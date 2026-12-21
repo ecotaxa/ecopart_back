@@ -16,6 +16,7 @@ import { LogoutEcotaxaAccountUseCase } from '../../domain/interfaces/use-cases/e
 import { ListEcotaxaAccountProjectsUseCase } from '../../domain/interfaces/use-cases/ecotaxa_account/list-ecotaxa_account-projects'
 import { RefreshEcotaxaAccountUseCase } from '../../domain/interfaces/use-cases/ecotaxa_account/refresh-ecotaxa_account'
 import { ListOrganisationsUseCase } from '../../domain/interfaces/use-cases/user/list-organisations'
+import { SuggestRorOrganisationsUseCase } from '../../domain/interfaces/use-cases/user/suggest-ror-organisations'
 import { CustomRequest } from '../../domain/entities/auth'
 import { MiddlewareAuthValidation } from '../middleware/auth-validation'
 
@@ -35,7 +36,8 @@ export default function UsersRouter(
     searchEcotaxaAccountsUseCase: SearchEcotaxaAccountsUseCase,
     listOrganisationsUseCase: ListOrganisationsUseCase,
     listEcotaxaAccountProjectsUseCase: ListEcotaxaAccountProjectsUseCase,
-    refreshEcotaxaAccountUseCase: RefreshEcotaxaAccountUseCase
+    refreshEcotaxaAccountUseCase: RefreshEcotaxaAccountUseCase,
+    suggestRorOrganisationsUseCase: SuggestRorOrganisationsUseCase
 ) {
     const router = express.Router()
 
@@ -73,6 +75,54 @@ export default function UsersRouter(
         } catch (err) {
             console.log(new Date().toISOString(), err)
             res.status(500).send({ errors: ["Cannot get organisations"] })
+        }
+    })
+
+    /**
+     * @openapi
+     * /users/organisations/ror:
+     *   get:
+     *     summary: Search ROR for an organisation name
+     *     description: |
+     *       ROR organisations matching the text typed in an organisation field (sign-up, profile, new
+     *       user), for when none of the known organisations matches: its first 20 matches, the exact name
+     *       first. Saving the official ROR name gives the organisation its ROR id. No login needed; all
+     *       the callers share one limit of requests per minute, to keep within ROR's own limit.
+     *     tags: [Users]
+     *     parameters:
+     *       - in: query
+     *         name: name
+     *         required: true
+     *         schema: { type: string, minLength: 3, maxLength: 200 }
+     *     responses:
+     *       200:
+     *         description: Matching ROR organisations.
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: array
+     *               items: { $ref: '#/components/schemas/RorOrganisation' }
+     *       422:
+     *         description: Missing or too short name.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
+     *       429:
+     *         description: Too many searches, try again later.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       500:
+     *         description: Internal server error.
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     *       502:
+     *         description: ROR cannot be reached (down, too slow or answering an error).
+     *         content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+     */
+    router.get('/organisations/ror', middlewareUserValidation.rulesSuggestRorOrganisations, async (req: Request, res: Response) => {
+        try {
+            const found = await suggestRorOrganisationsUseCase.execute(String(req.query.name))
+            res.status(200).send(found)
+        } catch (err) {
+            console.log(new Date().toISOString(), err)
+            if (err.message === "ROR cannot be reached") res.status(502).send({ errors: ["ROR cannot be reached"] })
+            else res.status(500).send({ errors: ["Cannot search ROR organisations"] })
         }
     })
 

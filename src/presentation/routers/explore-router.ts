@@ -289,7 +289,8 @@ export default function ExploreRouter(
      *     description: |
      *       `count` (default 4, at most 12) objects drawn at random among random samples of the
      *       selection imported in EcoTaxa, among the projects that let the caller see figures, with the
-     *       URL of their image on the EcoTaxa instance. Call again for another draw.
+     *       URL of their image on the EcoTaxa instance. With `filters.ecotaxa_exclude_not_living`, only
+     *       objects classified under the living taxa (Biota) are drawn. Call again for another draw.
      *     tags: [Explore]
      *     security:
      *       - cookieAccessToken: []

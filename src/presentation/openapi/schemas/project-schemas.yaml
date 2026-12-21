@@ -79,6 +79,10 @@ components:
           type: boolean
           default: true
           description: Warn when the samples span more than a year; disable it on a long project.
+        ctd_check:
+          type: boolean
+          default: true
+          description: Warn about the samples without a CTD file; disable it on a project without CTD.
         privacy_duration:
           type: number
           description: Duration in months for which the project data is private.
@@ -214,6 +218,9 @@ components:
         time_duration_check:
           type: boolean
           description: Warn when the samples span more than a year; disable it on a long project.
+        ctd_check:
+          type: boolean
+          description: Warn about the samples without a CTD file; disable it on a project without CTD.
         privacy_duration:
           type: number
           description: Duration in months for private data access.
@@ -358,6 +365,9 @@ components:
         time_duration_check:
           type: boolean
           description: Whether the project warns when its samples span more than a year.
+        ctd_check:
+          type: boolean
+          description: Whether the project warns about its samples without a CTD file.
         privacy_duration:
           type: number
           description: Duration in months for private access.
@@ -432,18 +442,20 @@ components:
         ctd_longitude: { type: number, nullable: true }
         use_ctd_coordinates: { type: boolean, description: Which of the two positions the project uses as the sample position. }
         coordinates_mismatch: { type: boolean, description: Both positions are known and more than 5 km apart. }
-        max_depth_m: { type: integer, nullable: true, description: Depth reached by the sample, from its maximum pressure. Null when the pressure or the position is unknown. }
+        max_depth_m: { type: integer, nullable: true, description: "Depth reached by the sample, from its maximum pressure. Null when the pressure or the position is unknown." }
         seafloor_depth_m: { type: integer, nullable: true, description: "Deepest sea floor within 2 km of the position used (GEBCO_2026 sub-ice), in metres below sea level: 0 on land, null when unknown (on or next to a lake, GEBCO not installed, no position)." }
         below_seafloor: { type: boolean, description: "The position used is on land, or the sample goes deeper than the sea floor there by more than 10 m and 5 %." }
-      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, max_depth_m, seafloor_depth_m, below_seafloor]
+        zero_coordinate: { type: boolean, description: "The latitude or the longitude of the position used is 0: most likely a value never filled in, to check." }
+      required: [sample_id, sample_name, latitude, longitude, ctd_latitude, ctd_longitude, use_ctd_coordinates, coordinates_mismatch, max_depth_m, seafloor_depth_m, below_seafloor, zero_coordinate]
     ProjectStatsMap:
       type: object
       properties:
         samples: { type: array, items: { $ref: "#/components/schemas/ProjectStatsMapSample" } }
         nb_samples_without_ctd: { type: integer }
         nb_coordinates_mismatches: { type: integer }
-        nb_samples_below_seafloor: { type: integer, description: Samples deeper than the sea floor at their position, or on land. }
-      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor]
+        nb_samples_below_seafloor: { type: integer, description: "Samples deeper than the sea floor at their position, or on land." }
+        nb_samples_with_zero_coordinate: { type: integer, description: "Samples whose position used has a latitude or a longitude of 0 (probably wrong)." }
+      required: [samples, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor, nb_samples_with_zero_coordinate]
     ProjectStatsSamples:
       type: object
       properties:
@@ -563,7 +575,7 @@ components:
       properties:
         code:
           type: string
-          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_below_seafloor, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
+          enum: [samples_not_backed_up, samples_without_ctd, coordinates_mismatches, samples_below_seafloor, samples_with_zero_coordinate, instrument_parameter_mismatches, object_size_mismatches, suspicious_dates, time_span_over_a_year, suspicious_pressures, unfiltered_uvp5hd, ecotaxa_not_linked, samples_not_imported_in_ecotaxa, classification_uncompleted]
           description: >-
             The warning of the STATS tab: samples imported since the last raw backup, samples without CTD
             file, samples whose CTD position is more than 5 km from their own, samples deeper than the sea

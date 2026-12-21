@@ -49,6 +49,7 @@ export function buildExploreExportSelection(selection: ExploreSelectionContext):
         left_out: {
             not_allowed: { nb_samples: not_allowed.length, projects: buildExploreProjectRows(not_allowed, projects, selection.user) },
             not_validated: { nb_samples: selection.samples.length - not_allowed.length - selection.exportable.length },
+            classification_pending: { nb_samples: selection.classification_pending },
         },
     };
 }

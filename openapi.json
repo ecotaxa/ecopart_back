@@ -1315,7 +1315,7 @@
             },
             "minItems": 2,
             "maxItems": 2,
-            "description": "Pressure range (dbar) the sample must partially cover."
+            "description": "Pressure range (dbar): keeps the samples whose measured pressures, from the lowest to the highest, overlap it, depth profiles and time series alike. Their data stay whole: graphs and exports are not cut to the range."
           },
           "privacy_statuses": {
             "type": "array",
@@ -1327,7 +1327,8 @@
                 "public",
                 "open"
               ]
-            }
+            },
+            "description": "The privacy statuses kept. Absent: every status. Empty: none, only the projects of `my_projects` when it is true."
           },
           "my_projects": {
             "type": "boolean",
@@ -1760,6 +1761,10 @@
           },
           "exportable": {
             "$ref": "#/components/schemas/ExploreSelection"
+          },
+          "classification_pending": {
+            "type": "integer",
+            "description": "Samples a `classification_state` filter leaves out because their EcoTaxa statistics are still being read in the background: a later call counts them. 0 without that filter."
           }
         }
       },
@@ -1852,6 +1857,15 @@
               "not_validated": {
                 "type": "object",
                 "description": "Samples of exportable projects whose visual QC is not validated.",
+                "properties": {
+                  "nb_samples": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "classification_pending": {
+                "type": "object",
+                "description": "Samples a `classification_state` filter leaves out for now, their EcoTaxa statistics being read in the background.",
                 "properties": {
                   "nb_samples": {
                     "type": "integer"
@@ -2396,6 +2410,18 @@
           "name": {
             "type": "string",
             "example": "Laboratoire d’Océanographie de Villefranche"
+          },
+          "country_name": {
+            "type": "string",
+            "nullable": true,
+            "description": "Country of the organisation in ROR, to tell apart organisations of the same name",
+            "example": "France"
+          },
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "description": "City of the organisation in ROR",
+            "example": "Villefranche-sur-Mer"
           }
         }
       },
@@ -2517,6 +2543,11 @@
             "type": "boolean",
             "default": true,
             "description": "Warn when the samples span more than a year; disable it on a long project."
+          },
+          "ctd_check": {
+            "type": "boolean",
+            "default": true,
+            "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
           },
           "privacy_duration": {
             "type": "number",
@@ -2682,6 +2713,10 @@
           "time_duration_check": {
             "type": "boolean",
             "description": "Warn when the samples span more than a year; disable it on a long project."
+          },
+          "ctd_check": {
+            "type": "boolean",
+            "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
           },
           "privacy_duration": {
             "type": "number",
@@ -2853,6 +2888,10 @@
           "time_duration_check": {
             "type": "boolean",
             "description": "Whether the project warns when its samples span more than a year."
+          },
+          "ctd_check": {
+            "type": "boolean",
+            "description": "Whether the project warns about its samples without a CTD file."
           },
           "privacy_duration": {
             "type": "number",
@@ -3042,8 +3081,7 @@
           "max_depth_m": {
             "type": "integer",
             "nullable": true,
-            "description": "Depth reached by the sample",
-            "from its maximum pressure. Null when the pressure or the position is unknown.": null
+            "description": "Depth reached by the sample, from its maximum pressure. Null when the pressure or the position is unknown."
           },
           "seafloor_depth_m": {
             "type": "integer",
@@ -3053,6 +3091,10 @@
           "below_seafloor": {
             "type": "boolean",
             "description": "The position used is on land, or the sample goes deeper than the sea floor there by more than 10 m and 5 %."
+          },
+          "zero_coordinate": {
+            "type": "boolean",
+            "description": "The latitude or the longitude of the position used is 0: most likely a value never filled in, to check."
           }
         },
         "required": [
@@ -3066,7 +3108,8 @@
           "coordinates_mismatch",
           "max_depth_m",
           "seafloor_depth_m",
-          "below_seafloor"
+          "below_seafloor",
+          "zero_coordinate"
         ]
       },
       "ProjectStatsMap": {
@@ -3086,15 +3129,19 @@
           },
           "nb_samples_below_seafloor": {
             "type": "integer",
-            "description": "Samples deeper than the sea floor at their position",
-            "or on land.": null
+            "description": "Samples deeper than the sea floor at their position, or on land."
+          },
+          "nb_samples_with_zero_coordinate": {
+            "type": "integer",
+            "description": "Samples whose position used has a latitude or a longitude of 0 (probably wrong)."
           }
         },
         "required": [
           "samples",
           "nb_samples_without_ctd",
           "nb_coordinates_mismatches",
-          "nb_samples_below_seafloor"
+          "nb_samples_below_seafloor",
+          "nb_samples_with_zero_coordinate"
         ]
       },
       "ProjectStatsSamples": {
@@ -3438,6 +3485,7 @@
               "samples_without_ctd",
               "coordinates_mismatches",
               "samples_below_seafloor",
+              "samples_with_zero_coordinate",
               "instrument_parameter_mismatches",
               "object_size_mismatches",
               "suspicious_dates",
@@ -5941,7 +5989,7 @@
     "/explore/images": {
       "post": {
         "summary": "Random object images of the Explore selection",
-        "description": "`count` (default 4, at most 12) objects drawn at random among random samples of the\nselection imported in EcoTaxa, among the projects that let the caller see figures, with the\nURL of their image on the EcoTaxa instance. Call again for another draw.\n",
+        "description": "`count` (default 4, at most 12) objects drawn at random among random samples of the\nselection imported in EcoTaxa, among the projects that let the caller see figures, with the\nURL of their image on the EcoTaxa instance. With `filters.ecotaxa_exclude_not_living`, only\nobjects classified under the living taxa (Biota) are drawn. Call again for another draw.\n",
         "tags": [
           "Explore"
         ],
@@ -7414,7 +7462,7 @@
     "/organisations/ror": {
       "get": {
         "summary": "Search organisations in ROR",
-        "description": "Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search\non names, acronyms and aliases; its first 20 matches, sorted by name), or the one with the ROR id\n(or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.\n",
+        "description": "Active organisations of ROR, the Research Organization Registry, matching `name` (ROR's search\non names, acronyms and aliases; its first 20 matches, the exact name first), or the one with the ROR id\n(or https://ror.org/ URL) typed. For the organisations that are not in EDMO. Admins only.\n",
         "tags": [
           "Organisations"
         ],
@@ -10085,7 +10133,7 @@
     "/projects/{project_id}/samples/searches": {
       "post": {
         "summary": "Search samples",
-        "description": "Returns a paginated, sorted, and filtered list of samples for the given project.\nAllowed for admins or any member of the project.\n\n**Filtering** — Send an array of filter objects in the request body. Each filter has `field`, `operator`, and `value`.\n\nSupported operators:\n| Operator | Value type | Description |\n|----------|------------|-------------|\n| `=`      | string, number, boolean | Exact match |\n| `<>`     | string, number, boolean | Not equal |\n| `>` `>=` `<` `<=` | number | Numeric comparison |\n| `IN`     | array | Value is one of the given items |\n| `LIKE`   | string | Case-insensitive pattern match (`%` = any chars, `_` = one char) |\n\nUse the string `\"null\"` as value to match NULL fields (`= \"null\"` → `IS NULL`, `<> \"null\"` → `IS NOT NULL`).\n\n**Filterable fields:**\n| Field | Type | Note |\n|-------|------|------|\n| `sample_id` | number | |\n| `sample_name` | string | |\n| `comment` | string | |\n| `instrument_serial_number` | string | |\n| `max_pressure` | number | decibar for every instrument (UVP5 datfile centibar ÷ 10); null without a readable pressure |\n| `station_id` | string | |\n| `sampling_utc_date_time` | string (ISO date) | |\n| `latitude` | number | |\n| `longitude` | number | |\n| `wind_direction` | number | |\n| `wind_speed` | number | |\n| `sea_state` | string | |\n| `nebulousness` | number | |\n| `bottom_depth` | number | |\n| `instrument_operator_email` | string | |\n| `filename` | string | |\n| `sample_creation_utc_date_time` | string (ISO timestamp) | |\n| `filter_first_image` | string | |\n| `filter_last_image` | string | |\n| `visual_qc_status_id` | number | |\n| `sample_type_id` | number | |\n| `sample_type_label` | string | Computed — resolved to `sample_type_id` |\n| `visual_qc_status_label` | string | Computed — resolved to `visual_qc_status_id` |\n| `qc_warning` | string | Computed, `=` only — the samples one warning of the STATS tab counts: `samples_not_backed_up` (refused to a user without privilege on the project), `samples_without_ctd`, `coordinates_mismatches`, `samples_below_seafloor`, `instrument_parameter_mismatches`, `object_size_mismatches`, `suspicious_dates`, `suspicious_pressures`, `samples_not_imported_in_ecotaxa` |\n\n**Pagination** — Use query parameters `page` (default 1) and `limit` (default 10).\n\n**Sorting** — Use the `sort_by` query parameter with the format `asc(field)` or `desc(field)`. Chain multiple sorts with commas, e.g. `desc(sampling_utc_date_time),asc(sample_id)`.\n",
+        "description": "Returns a paginated, sorted, and filtered list of samples for the given project.\nAllowed for admins or any member of the project.\n\n**Filtering** — Send an array of filter objects in the request body. Each filter has `field`, `operator`, and `value`.\n\nSupported operators:\n| Operator | Value type | Description |\n|----------|------------|-------------|\n| `=`      | string, number, boolean | Exact match |\n| `<>`     | string, number, boolean | Not equal |\n| `>` `>=` `<` `<=` | number | Numeric comparison |\n| `IN`     | array | Value is one of the given items |\n| `LIKE`   | string | Case-insensitive pattern match (`%` = any chars, `_` = one char) |\n\nUse the string `\"null\"` as value to match NULL fields (`= \"null\"` → `IS NULL`, `<> \"null\"` → `IS NOT NULL`).\n\n**Filterable fields:**\n| Field | Type | Note |\n|-------|------|------|\n| `sample_id` | number | |\n| `sample_name` | string | |\n| `comment` | string | |\n| `instrument_serial_number` | string | |\n| `max_pressure` | number | decibar for every instrument (UVP5 datfile centibar ÷ 10); null without a readable pressure |\n| `station_id` | string | |\n| `sampling_utc_date_time` | string (ISO date) | |\n| `latitude` | number | |\n| `longitude` | number | |\n| `wind_direction` | number | |\n| `wind_speed` | number | |\n| `sea_state` | string | |\n| `nebulousness` | number | |\n| `bottom_depth` | number | |\n| `instrument_operator_email` | string | |\n| `filename` | string | |\n| `sample_creation_utc_date_time` | string (ISO timestamp) | |\n| `filter_first_image` | string | |\n| `filter_last_image` | string | |\n| `visual_qc_status_id` | number | |\n| `sample_type_id` | number | |\n| `sample_type_label` | string | Computed — resolved to `sample_type_id` |\n| `visual_qc_status_label` | string | Computed — resolved to `visual_qc_status_id` |\n| `qc_warning` | string | Computed, `=` only — the samples one warning of the STATS tab counts: `samples_not_backed_up` (refused to a user without privilege on the project), `samples_without_ctd`, `coordinates_mismatches`, `samples_below_seafloor`, `samples_with_zero_coordinate`, `instrument_parameter_mismatches`, `object_size_mismatches`, `suspicious_dates`, `suspicious_pressures`, `samples_not_imported_in_ecotaxa` |\n\n**Pagination** — Use query parameters `page` (default 1) and `limit` (default 10).\n\n**Sorting** — Use the `sort_by` query parameter with the format `asc(field)` or `desc(field)`. Chain multiple sorts with commas, e.g. `desc(sampling_utc_date_time),asc(sample_id)`.\n",
         "tags": [
           "Samples"
         ],
@@ -11465,6 +11513,82 @@
           },
           "500": {
             "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/organisations/ror": {
+      "get": {
+        "summary": "Search ROR for an organisation name",
+        "description": "ROR organisations matching the text typed in an organisation field (sign-up, profile, new\nuser), for when none of the known organisations matches: its first 20 matches, the exact name\nfirst. Saving the official ROR name gives the organisation its ROR id. No login needed; all\nthe callers share one limit of requests per minute, to keep within ROR's own limit.\n",
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching ROR organisations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RorOrganisation"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or too short name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many searches, try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ROR cannot be reached (down, too slow or answering an error).",
             "content": {
               "application/json": {
                 "schema": {

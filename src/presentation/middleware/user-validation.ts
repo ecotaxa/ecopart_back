@@ -220,6 +220,21 @@ export class MiddlewareUserValidation implements IMiddlewareUserValidation {
         },
     ];
 
+    // The text typed in an organisation field, searched in ROR
+    rulesSuggestRorOrganisations = [
+        query('name')
+            .isString().withMessage('name is required.').bail()
+            .trim()
+            .isLength({ min: 3, max: 200 }).withMessage('name must have 3 to 200 characters.'),
+        (req: Request, res: Response, next: NextFunction) => {
+            const errors = validationResult(req);
+            if (!errors.isEmpty()) {
+                return res.status(422).json({ errors: errors.array() });
+            }
+            next();
+        },
+    ];
+
     rulesGetEcotaxaAccounts = [
         query('page').default(1)
             .isInt({ min: 1 }).withMessage('Page must be a number and must be greater than 0.'),

@@ -97,7 +97,10 @@ export function parseExploreFilters(value: unknown): ExploreFilters | null {
         sample_names: stringArray(f.sample_names, "sample_names"),
         hour_range: range(f.hour_range, "hour_range", 0, 24),
         pressure_range: range(f.pressure_range, "pressure_range", 0, 20000),
-        privacy_statuses: stringArray(f.privacy_statuses, "privacy_statuses", PRIVACY_STATUSES) as ProjectPrivacyLevel[],
+        // Absent: no constraint. An empty list is a choice: no status, only "My projects" if checked.
+        privacy_statuses: (f.privacy_statuses === undefined || f.privacy_statuses === null
+            ? [...PRIVACY_STATUSES]
+            : stringArray(f.privacy_statuses, "privacy_statuses", PRIVACY_STATUSES)) as ProjectPrivacyLevel[],
         my_projects: bool(f.my_projects, "my_projects", false),
         ctd_only: bool(f.ctd_only, "ctd_only", false),
         ecotaxa_imported_only: bool(f.ecotaxa_imported_only, "ecotaxa_imported_only", false),

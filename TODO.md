@@ -25,7 +25,7 @@ Structural, to keep in mind (not fixable in EcoPart alone):
 ## Maps
 
 - Lakes: the OpenStreetMap land polygons count lakes as land (the Caspian aside), as the 1:50m map did: a profile in a lake is drawn on land. The sea floor is unknown there (Natural Earth lakes), so no warning either.
-- The land tiles are refreshed by hand (README, Map land tiles); nothing tells that a server has none, the maps then silently keep the 1:50m coast.
+- The land tiles are built once, at the first start without them, and never refreshed (delete `data_storage/map/land/` and restart to rebuild them). A failed build is only in the container logs, the maps then silently keep the 1:50m coast until a start succeeds.
 
 ## Organisations
 

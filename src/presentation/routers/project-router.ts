@@ -2294,7 +2294,7 @@ export default function ProjectRouter(
      *       | `sample_type_id` | number | |
      *       | `sample_type_label` | string | Computed — resolved to `sample_type_id` |
      *       | `visual_qc_status_label` | string | Computed — resolved to `visual_qc_status_id` |
-     *       | `qc_warning` | string | Computed, `=` only — the samples one warning of the STATS tab counts: `samples_not_backed_up` (refused to a user without privilege on the project), `samples_without_ctd`, `coordinates_mismatches`, `samples_below_seafloor`, `instrument_parameter_mismatches`, `object_size_mismatches`, `suspicious_dates`, `suspicious_pressures`, `samples_not_imported_in_ecotaxa` |
+     *       | `qc_warning` | string | Computed, `=` only — the samples one warning of the STATS tab counts: `samples_not_backed_up` (refused to a user without privilege on the project), `samples_without_ctd`, `coordinates_mismatches`, `samples_below_seafloor`, `samples_with_zero_coordinate`, `instrument_parameter_mismatches`, `object_size_mismatches`, `suspicious_dates`, `suspicious_pressures`, `samples_not_imported_in_ecotaxa` |
      *
      *       **Pagination** — Use query parameters `page` (default 1) and `limit` (default 10).
      *

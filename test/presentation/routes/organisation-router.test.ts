@@ -181,7 +181,7 @@ describe("OrganisationRouter", () => {
 
     describe("GET /organisations/ror", () => {
         test("searches ROR with the name : ok", async () => {
-            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche" };
+            const villefranche = { ror_id: "05r5y6641", name: "Laboratoire d’Océanographie de Villefranche", country_name: "France", city: "Villefranche-sur-Mer" };
             const spy = jest.spyOn(rorUseCase, "execute").mockResolvedValue([villefranche]);
 
             const response = await request(server).get("/organisations/ror").query({ name: " villefranche " });

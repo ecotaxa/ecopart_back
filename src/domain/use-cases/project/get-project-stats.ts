@@ -82,7 +82,7 @@ export class GetProjectStats implements GetProjectStatsUseCase {
             },
             privacy: buildProjectStatsPrivacy(project, now),
             raw_backup: role === "user" ? null : buildProjectStatsRawBackup(project, samples),
-            map: buildProjectStatsMap(samples, this.bathymetry),
+            map: buildProjectStatsMap(samples, this.bathymetry, project.ctd_check !== false),
             samples: buildProjectStatsSamples(summary, samples, project, now),
             ecotaxa: buildProjectStatsEcoTaxa(ecotaxa, samples, linked),
         };

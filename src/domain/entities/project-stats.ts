@@ -58,13 +58,15 @@ export interface ProjectStatsMapSample {
     max_depth_m: number | null;               // from the maximum pressure; null when it or the position is unknown
     seafloor_depth_m: number | null;          // deepest GEBCO sea floor within SEAFLOOR_RADIUS_KM of the position used: 0 on land, null when unknown (lakes)
     below_seafloor: boolean;                  // on land, or deeper than the sea floor beyond the tolerance
+    zero_coordinate: boolean;                 // the latitude or the longitude of the position used is 0: most likely a value never filled in
 }
 
 export interface ProjectStatsMap {
     samples: ProjectStatsMapSample[];
-    nb_samples_without_ctd: number;
+    nb_samples_without_ctd: number;               // 0 when the project disables the CTD check
     nb_coordinates_mismatches: number;
     nb_samples_below_seafloor: number;
+    nb_samples_with_zero_coordinate: number;
 }
 
 export interface ProjectStatsSamples {
@@ -130,6 +132,7 @@ export type ProjectQcWarningCode =
     | "samples_without_ctd"
     | "coordinates_mismatches"
     | "samples_below_seafloor"
+    | "samples_with_zero_coordinate"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"

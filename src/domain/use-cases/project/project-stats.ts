@@ -97,18 +97,30 @@ export function seafloorCheck(sample: Pick<ProjectStatsSampleRow, "latitude" | "
     return { max_depth_m, seafloor_depth_m, below_seafloor };
 }
 
-export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], bathymetry: Bathymetry): ProjectStatsMap {
+// A coordinate at exactly 0 is what a value nobody filled in becomes (an empty field read as 0, a GPS
+// without a fix, a degrees.minutes conversion that lost its sign), and 0, 0 is at sea, so the sea floor
+// check misses it. Real stations on the equator or the Greenwich meridian exist: a warning to check,
+// never a refusal.
+export function hasZeroCoordinate(latitude: number | null, longitude: number | null): boolean {
+    return latitude === 0 || longitude === 0;
+}
+
+// Without the CTD check (a project without CTD), no sample is counted as missing its CTD file.
+export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], bathymetry: Bathymetry, ctd_check = true): ProjectStatsMap {
     let nb_samples_without_ctd = 0;
     let nb_coordinates_mismatches = 0;
     let nb_samples_below_seafloor = 0;
+    let nb_samples_with_zero_coordinate = 0;
     const points: ProjectStatsMapSample[] = samples.map(sample => {
-        if (!sample.ctd_imported) nb_samples_without_ctd++;
+        if (ctd_check && !sample.ctd_imported) nb_samples_without_ctd++;
         const both_known = isFinite(sample.sample_latitude) && isFinite(sample.sample_longitude) && isFinite(sample.ctd_latitude) && isFinite(sample.ctd_longitude);
         const coordinates_mismatch = both_known
             && distanceKm(sample.sample_latitude as number, sample.sample_longitude as number, sample.ctd_latitude as number, sample.ctd_longitude as number) > COORDINATES_MISMATCH_KM;
         if (coordinates_mismatch) nb_coordinates_mismatches++;
         const seafloor = seafloorCheck(sample, bathymetry);
         if (seafloor.below_seafloor) nb_samples_below_seafloor++;
+        const zero_coordinate = hasZeroCoordinate(sample.latitude, sample.longitude);
+        if (zero_coordinate) nb_samples_with_zero_coordinate++;
         return {
             sample_id: sample.sample_id,
             sample_name: sample.sample_name,
@@ -119,9 +131,10 @@ export function buildProjectStatsMap(samples: ProjectStatsSampleRow[], bathymetr
             use_ctd_coordinates: sample.use_ctd_coordinates,
             coordinates_mismatch,
             ...seafloor,
+            zero_coordinate,
         };
     });
-    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor };
+    return { samples: points, nb_samples_without_ctd, nb_coordinates_mismatches, nb_samples_below_seafloor, nb_samples_with_zero_coordinate };
 }
 
 // The samples whose instrument parameters differ from the most common combination of the project
@@ -312,7 +325,7 @@ export function buildProjectStatsEcoTaxa(summary: ExploreEcoTaxaSummary, samples
 // What the warnings of the STATS tab are read from: a full statistics response, or only its counts.
 export interface ProjectQcInputs {
     raw_backup: Pick<ProjectStatsRawBackup, "nb_samples_not_backed_up"> | null;
-    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_below_seafloor">;
+    map: Pick<ProjectStatsMap, "nb_samples_without_ctd" | "nb_coordinates_mismatches" | "nb_samples_below_seafloor" | "nb_samples_with_zero_coordinate">;
     samples: Pick<ProjectStatsSamples, "nb_instrument_parameter_mismatches" | "nb_object_size_mismatches" | "nb_suspicious_dates" | "time_span_over_a_year" | "nb_suspicious_pressures" | "unfiltered_uvp5hd">;
     ecotaxa: Pick<ProjectStatsEcoTaxa, "linked" | "nb_samples_not_imported" | "classification_completed">;
 }
@@ -326,6 +339,7 @@ export function buildProjectQcWarnings(stats: ProjectQcInputs): ProjectQcWarning
     if (stats.map.nb_samples_without_ctd > 0) warnings.push({ code: "samples_without_ctd", nb_samples: stats.map.nb_samples_without_ctd });
     if (stats.map.nb_coordinates_mismatches > 0) warnings.push({ code: "coordinates_mismatches", nb_samples: stats.map.nb_coordinates_mismatches });
     if (stats.map.nb_samples_below_seafloor > 0) warnings.push({ code: "samples_below_seafloor", nb_samples: stats.map.nb_samples_below_seafloor });
+    if (stats.map.nb_samples_with_zero_coordinate > 0) warnings.push({ code: "samples_with_zero_coordinate", nb_samples: stats.map.nb_samples_with_zero_coordinate });
     if (stats.samples.nb_instrument_parameter_mismatches > 0) warnings.push({ code: "instrument_parameter_mismatches", nb_samples: stats.samples.nb_instrument_parameter_mismatches });
     if (stats.samples.nb_object_size_mismatches > 0) warnings.push({ code: "object_size_mismatches", nb_samples: stats.samples.nb_object_size_mismatches });
     if (stats.samples.nb_suspicious_dates > 0) warnings.push({ code: "suspicious_dates", nb_samples: stats.samples.nb_suspicious_dates });
@@ -369,7 +383,7 @@ export function buildProjectQcState(project: ProjectResponseModel, samples: Proj
     const linked = project.ecotaxa_project_id !== null && project.ecotaxa_instance_id !== null;
     const warnings = buildProjectQcWarnings({
         raw_backup: with_raw_backup ? buildProjectStatsRawBackup(project, samples) : null,
-        map: buildProjectStatsMap(samples, bathymetry),
+        map: buildProjectStatsMap(samples, bathymetry, project.ctd_check !== false),
         samples: buildProjectStatsSamples(null, samples, project, now),
         ecotaxa: buildProjectStatsEcoTaxa(storedEcoTaxaSummary(samples, stored), samples, linked),
     });
@@ -383,6 +397,7 @@ export const SAMPLE_QC_WARNING_CODES = [
     "samples_without_ctd",
     "coordinates_mismatches",
     "samples_below_seafloor",
+    "samples_with_zero_coordinate",
     "instrument_parameter_mismatches",
     "object_size_mismatches",
     "suspicious_dates",
@@ -398,9 +413,11 @@ export const isSampleQcWarningCode = (code: unknown): code is SampleQcWarningCod
 export function qcWarningSampleIds(code: SampleQcWarningCode, project: ProjectResponseModel, samples: ProjectStatsSampleRow[], bathymetry: Bathymetry, now: Date): number[] {
     switch (code) {
         case "samples_not_backed_up": return notBackedUpSampleIds(project, samples);
-        case "samples_without_ctd": return samples.filter(sample => !sample.ctd_imported).map(sample => sample.sample_id);
+        // Like the count: none once the project disables the CTD check.
+        case "samples_without_ctd": return project.ctd_check === false ? [] : samples.filter(sample => !sample.ctd_imported).map(sample => sample.sample_id);
         case "coordinates_mismatches": return buildProjectStatsMap(samples, bathymetry).samples.filter(point => point.coordinates_mismatch).map(point => point.sample_id);
         case "samples_below_seafloor": return buildProjectStatsMap(samples, bathymetry).samples.filter(point => point.below_seafloor).map(point => point.sample_id);
+        case "samples_with_zero_coordinate": return samples.filter(sample => hasZeroCoordinate(sample.latitude, sample.longitude)).map(sample => sample.sample_id);
         case "instrument_parameter_mismatches": return instrumentParameterMismatchSampleIds(samples);
         case "object_size_mismatches": return objectSizeMismatchSampleIds(samples, project.instrument_model);
         case "suspicious_dates": return suspiciousDateSampleIds(samples, now);

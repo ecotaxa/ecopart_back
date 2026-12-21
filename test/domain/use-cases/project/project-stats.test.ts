@@ -69,11 +69,17 @@ describe("Project statistics builders", () => {
             expect(map.nb_samples_without_ctd).toBe(1);
             expect(map.nb_coordinates_mismatches).toBe(1);
             expect(map.samples).toEqual([
-                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
-                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
-                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
-                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false },
+                { sample_id: 1, sample_name: "a", latitude: 43.4, longitude: 7.87, ctd_latitude: 43.41, ctd_longitude: 7.88, use_ctd_coordinates: true, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false, zero_coordinate: false },
+                { sample_id: 2, sample_name: "b", latitude: 43.4, longitude: 7.87, ctd_latitude: 44.3, ctd_longitude: 7.87, use_ctd_coordinates: false, coordinates_mismatch: true, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false, zero_coordinate: false },
+                { sample_id: 3, sample_name: "c", latitude: 43.4, longitude: 7.87, ctd_latitude: null, ctd_longitude: null, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false, zero_coordinate: false },
+                { sample_id: 4, sample_name: "d", latitude: null, longitude: null, ctd_latitude: 10, ctd_longitude: 10, use_ctd_coordinates: false, coordinates_mismatch: false, max_depth_m: 508, seafloor_depth_m: 2500, below_seafloor: false, zero_coordinate: false },
             ]);
+        });
+
+        test("no sample counted without CTD when the project disables the CTD check", () => {
+            const samples = [projectStatsSample({ sample_id: 1, ctd_imported: false })];
+            expect(buildProjectStatsMap(samples, SEA).nb_samples_without_ctd).toBe(1);
+            expect(buildProjectStatsMap(samples, SEA, false).nb_samples_without_ctd).toBe(0);
         });
 
         test("a mismatch starts beyond the threshold", () => {
@@ -95,6 +101,24 @@ describe("Project statistics builders", () => {
 
             expect(map.nb_samples_below_seafloor).toBe(2);
             expect(map.samples.map(sample => sample.below_seafloor)).toEqual([true, false, true, false]);
+        });
+
+        test("counts the samples whose position used has a latitude or a longitude of 0", () => {
+            const map = buildProjectStatsMap([
+                projectStatsSample({ sample_id: 1, latitude: 0, longitude: 0 }),
+                projectStatsSample({ sample_id: 2, latitude: -0, longitude: 7.87 }),
+                projectStatsSample({ sample_id: 3, latitude: 43.4, longitude: 0 }),
+                projectStatsSample({ sample_id: 4, latitude: 0.0001, longitude: -0.0001 }),
+                // The CTD position is used: the sample metadata one at 0 is not read, and the other way round.
+                projectStatsSample({ sample_id: 5, sample_latitude: 0, sample_longitude: 7.87, use_ctd_coordinates: true, ctd_latitude: 43.4, ctd_longitude: 7.87 }),
+                projectStatsSample({ sample_id: 6, latitude: 0, longitude: 7.87, use_ctd_coordinates: true, ctd_latitude: 0, ctd_longitude: 7.87 }),
+                projectStatsSample({ sample_id: 7, latitude: null, longitude: null }),
+            ], SEA);
+
+            expect(map.nb_samples_with_zero_coordinate).toBe(4);
+            expect(map.samples.map(sample => sample.zero_coordinate)).toEqual([true, true, true, false, false, true, false]);
+            // 0, 0 is at sea: the sea floor check does not report it.
+            expect(map.nb_samples_below_seafloor).toBe(0);
         });
     });
 
@@ -450,6 +474,7 @@ describe("qcWarningSampleIds", () => {
             sample(4, { particle_max_area_px: 1e9, ecotaxa_sample_imported: true, ctd_imported: true }),
         ];
         expect(qcWarningSampleIds("samples_without_ctd", project, samples, SEA, NOW)).toEqual([2]);
+        expect(qcWarningSampleIds("samples_without_ctd", { ...project, ctd_check: false }, samples, SEA, NOW)).toEqual([]);
         expect(qcWarningSampleIds("samples_not_imported_in_ecotaxa", project, samples, SEA, NOW)).toEqual([2, 3]);
         expect(qcWarningSampleIds("suspicious_dates", project, samples, SEA, NOW)).toEqual([2]);
         expect(qcWarningSampleIds("suspicious_pressures", project, samples, SEA, NOW)).toEqual([3]);
@@ -464,9 +489,11 @@ describe("qcWarningSampleIds", () => {
             sample(2, { ctd_latitude: 44, ctd_longitude: 7.87 }),
             sample(3, { latitude: 45, longitude: 5 }),
             sample(4, { max_pressure: 3000 }),
+            sample(5, { latitude: 0, longitude: 7.87 }),
         ];
         expect(qcWarningSampleIds("coordinates_mismatches", project, samples, SEA, NOW)).toEqual([2]);
         expect(qcWarningSampleIds("samples_below_seafloor", project, samples, ISLAND, NOW)).toEqual([3, 4]);
+        expect(qcWarningSampleIds("samples_with_zero_coordinate", project, samples, SEA, NOW)).toEqual([5]);
     });
 
     test("as many as the STATS tab counts", () => {

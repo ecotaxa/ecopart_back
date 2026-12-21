@@ -1,3 +1,4 @@
+import { MockSuggestRorOrganisationsUseCase } from "../mocks/user-mock";
 // End-to-end test: UVP5 import flow
 // Covers samples with images / without images / zipped / unzipped, CTD import,
 // and EcoTaxa import on the TEST ecotaxa-dev instance.
@@ -294,7 +295,8 @@ describeE2E("End-to-end: UVP5 import (samples / CTD / EcoTaxa, with and without 
             new SearchEcotaxaAccounts(userRepo, ecotaxaAccountRepo, searchRepo),
             new ListOrganisations(userRepo),
             new ListEcotaxaAccountProjects(userRepo, ecotaxaAccountRepo, projectRepo),
-            new RefreshEcotaxaAccount(userRepo, ecotaxaAccountRepo)
+            new RefreshEcotaxaAccount(userRepo, ecotaxaAccountRepo),
+            new MockSuggestRorOrganisationsUseCase()
         )
 
         const authMiddleware = AuthRouter(

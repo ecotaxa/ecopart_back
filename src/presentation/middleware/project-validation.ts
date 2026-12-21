@@ -90,6 +90,9 @@ export class MiddlewareProjectValidation implements IMiddlewareProjectValidation
         check('time_duration_check').optional()
             .isBoolean().withMessage('Time duration check must be a boolean value.'),
 
+        check('ctd_check').optional()
+            .isBoolean().withMessage('CTD check must be a boolean value.'),
+
         // Privacy duration Validation
         check('privacy_duration').default(2)
             .isInt({ min: 0 }).withMessage('Privacy duration must be a number and must be greater than 0.'),
@@ -263,6 +266,9 @@ export class MiddlewareProjectValidation implements IMiddlewareProjectValidation
 
         check('time_duration_check').optional()
             .isBoolean().withMessage('Time duration check must be a boolean value.'),
+
+        check('ctd_check').optional()
+            .isBoolean().withMessage('CTD check must be a boolean value.'),
 
         // Privacy duration Validation
         check('privacy_duration').optional()

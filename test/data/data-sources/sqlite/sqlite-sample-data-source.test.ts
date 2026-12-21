@@ -112,7 +112,7 @@ describe('SQLiteSampleDataSource', () => {
     })
     describe('Explore queries', () => {
         // Projects of their own, so that the samples created above do not get in the way.
-        const P1 = 9001, P2 = 9002, P3 = 9003, NAMES = 9004
+        const P1 = 9001, P2 = 9002, P3 = 9003, NAMES = 9004, PRESSURES = 9010
         const ids: Record<string, number> = {}
         let depth_type_id: number
         let time_type_id: number
@@ -153,6 +153,12 @@ describe('SQLiteSampleDataSource', () => {
             // Asks for the CTD position but the CTD file had none: the sample's own position stays.
             await create('ctd_without_position_006', P3, { latitude: 30, longitude: 30, sampling_utc_date_time: '2024-03-16T06:00:00Z', max_pressure: 300 },
                 { use_ctd_coordinates: 1, ctd_latitude: null, ctd_longitude: null })
+
+            await create('surface_0_150', PRESSURES, { max_pressure: 150 }, { min_pressure: 0 })
+            await create('deep_900_1000', PRESSURES, { max_pressure: 1000 }, { min_pressure: 900 })
+            // Particle statistics not computed yet: no min_pressure, read as starting at the surface.
+            await create('not_computed_300', PRESSURES, { max_pressure: 300 })
+            await create('mooring_95_105', PRESSURES, { max_pressure: 105, sample_type_id: time_type_id }, { min_pressure: 95 })
 
             for (const name of ['st_10', 'stX10', 'pct%50', 'pct50', 'back\\slash']) {
                 await create(name, NAMES, { latitude: 0, longitude: 0, sampling_utc_date_time: '2024-01-01T00:00:00Z', max_pressure: 10 })
@@ -242,10 +248,25 @@ describe('SQLiteSampleDataSource', () => {
             expect(await names({ hour_range: [22, 3] })).toEqual(['pacific_002', 'pacific_003'])
         })
 
-        test('keeps a sample when its profile reaches the pressure range, never one without pressure', async () => {
+        test('keeps a sample when its profile reaches the pressure range, never one without pressure (min_pressure not computed: from the surface)', async () => {
             expect(await names({ pressure_range: [100, 1000] })).toEqual(['ligurian_001', 'ctd_positioned_005', 'ctd_without_position_006'])
             expect(await names({ pressure_range: [0, 50] })).toEqual(['ligurian_001', 'pacific_002', 'ctd_positioned_005', 'ctd_without_position_006'])
             expect(await names({ pressure_range: [1000, 2000] })).toEqual(['ctd_positioned_005'])
+        })
+
+        test('keeps the samples with measurements in the pressure range, from their lowest to their highest pressure', async () => {
+            const inRange = (pressure_range: [number, number]) => names({ project_ids: [PRESSURES], pressure_range })
+            expect(await inRange([0, 200])).toEqual(['surface_0_150', 'not_computed_300'])
+            expect(await inRange([950, 960])).toEqual(['deep_900_1000'])
+            expect(await inRange([200, 800])).toEqual(['not_computed_300'])
+            expect(await inRange([150, 900])).toEqual(['surface_0_150', 'deep_900_1000', 'not_computed_300'])
+        })
+
+        test('a time series follows the same pressure rule as a depth profile', async () => {
+            const inRange = (pressure_range: [number, number]) => names({ project_ids: [PRESSURES], sample_type_label: 'Time', pressure_range })
+            expect(await inRange([100, 100])).toEqual(['mooring_95_105'])
+            expect(await inRange([0, 90])).toEqual([])
+            expect(await inRange([110, 6000])).toEqual([])
         })
 
         test('CTD only, EcoTaxa imported only', async () => {
