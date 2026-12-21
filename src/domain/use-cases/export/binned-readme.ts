@@ -7,6 +7,7 @@ import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 import { TableColumnType } from "./table";
 import { BinnedExportBinMode, BinnedExportSizeClasses } from "../../entities/binned-export";
 import { ExportTableFormat } from "../../entities/export";
+import { PARTICLE_VOCABULARY, VocabularyTerm, vocabularyUrl, vocabularyUrn } from "../../constants/parameter-vocabulary";
 
 export interface BinnedReadmeOptions {
     format: ExportTableFormat;          // of the particle table; the metadata tables are always TSV
@@ -41,6 +42,20 @@ const BLOCK_DESCRIPTIONS: Record<ReturnType<typeof sizeClassBlocks>[number], [st
     black_count: ["Objects of the size class seen in the black images of the bin (lights off, the noise reference), with the same minimum area as the particles. `NA` when the bin has no black image (see `nb_black_images`). The black images mostly hold objects of 1 or 2 pixels: beyond the smallest classes it is `0`.", "count"],
     black_intensity: ["Mean grey level of the objects of the class in the black images of the bin, each weighted by its count: the noise to compare with `intensity_` of the same class. `NA` when the bin has no black image, or no such object. Over several bins, weight each value by `black_count_` of the same class.", "0–255"],
 };
+
+// The blocks a term of the controlled vocabulary describes; the others (grey levels, flags, black
+// images) have none.
+const VOCABULARY_BLOCKS: ReturnType<typeof sizeClassBlocks> = ["concentration", "biovolume"];
+
+function vocabularyTable(): string {
+    const cell = (term: VocabularyTerm) => `[${vocabularyUrn(term)}](${vocabularyUrl(term)}) ${term.label}`;
+    const { parameter, group } = PARTICLE_VOCABULARY;
+    return [
+        "| columns | parameter (P02) | group (P03) |",
+        "|---|---|---|",
+        ...VOCABULARY_BLOCKS.map((block) => `| \`${block}_<lower>um_<upper>um\` | ${cell(parameter)} | ${cell(group)} |`),
+    ].join("\n");
+}
 
 function columnTable(rows: Array<[string, TableColumnType, string, string]>): string {
     const lines = ["| column | type | description | unit |", "|---|---|---|---|"];
@@ -144,6 +159,12 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
         ...PIXEL_COLUMNS.map((name): [string, TableColumnType, string, string] => [name, PIXEL_COLUMN_TYPE, ...CONTEXT_COLUMN_DESCRIPTIONS[name]]),
         ...sizeClassBlocks(options.black_blocks === true).map((block): [string, TableColumnType, string, string] => [`${block}_<lower>um_<upper>um`, SIZE_CLASS_BLOCK_TYPES[block], ...BLOCK_DESCRIPTIONS[block]]),
     ]));
+    parts.push("");
+    parts.push("### Controlled vocabulary");
+    parts.push("");
+    parts.push("The terms of the [NERC Vocabulary Server](https://vocab.nerc.ac.uk/) that describe the measured parameters, for data catalogues and other databases. The column names do not change with them.");
+    parts.push("");
+    parts.push(vocabularyTable());
     parts.push("");
     parts.push("## `metadata/projects.tsv`");
     parts.push("");

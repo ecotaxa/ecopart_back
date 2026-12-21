@@ -353,6 +353,9 @@ describe("ExportBinnedData", () => {
             expect(parseTsv(entries["metadata/samples.tsv"])[0]).toMatchObject({ ecopart_sample_id: "7" });
             expect(entries["README.md"]).toContain("# EcoPart binned export");
             expect(entries["README.md"]).toContain("depth bins of 5 m");
+            for (const block of ["concentration", "biovolume"]) {
+                expect(entries["README.md"]).toContain(`| \`${block}_<lower>um_<upper>um\` | [SDN:P02::ABAG](https://vocab.nerc.ac.uk/collection/P02/current/ABAG/) Suspended particulate material aggregates | [SDN:P03::G015](https://vocab.nerc.ac.uk/collection/P03/current/G015/) Suspended particulate material |`);
+            }
             expect(progress_messages.some((m) => m.includes(`${sampleModel_1.sample_name}: 3 depth bin(s) of 5 m from 2 image(s) used`))).toBe(true);
             expect(mockSampleRepository.readPivotImages).toBeCalledWith(1, sampleModel_1.sample_name, "UVP5HD");
         });
