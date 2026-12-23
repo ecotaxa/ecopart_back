@@ -58,6 +58,7 @@ export const PROJECT_COLUMNS: TableColumn[] = [
     { name: "project_privacy_delay", type: "integer" },
     { name: "project_general_download_delay", type: "integer" },
     { name: "project_ecotaxa_classification_download_delay", type: "integer" },
+    { name: "project_data_license", type: "string" },
     { name: "project_managers", type: "string" },
     { name: "project_members", type: "string" },
 ];
@@ -256,6 +257,7 @@ export class ExportMetadataWriter {
                 project_privacy_delay: cell(project.privacy_duration),
                 project_general_download_delay: cell(project.visible_duration),
                 project_ecotaxa_classification_download_delay: cell(project.public_duration),
+                project_data_license: cell(project.data_license),
                 project_managers: serializeUserList(managers),
                 project_members: serializeUserList(members),
             });

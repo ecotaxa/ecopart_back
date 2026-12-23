@@ -412,6 +412,16 @@ describe("ExportRawData — produced archive", () => {
             expect(rows[0].project_managers).toBe("John Smith <john@example.org>");
             expect(rows[0].project_members).toBe("Jane Doe <jane@example.org>");
         });
+
+        test("the data license of the project is written, and the README says where to find it", async () => {
+            await runExport([validated(sampleModel_1, { sample_id: 1, project_id: 1 })], ["metadata"], [project({ project_id: 1, data_license: "CC0-1.0" })]);
+
+            const { rows } = parseTsv(await zipEntryContent(zip_path(), "metadata/projects.tsv"));
+            expect(rows[0].project_data_license).toBe("CC0-1.0");
+            const readme = await zipEntryContent(zip_path(), "README.md");
+            expect(readme).toContain("## License");
+            expect(readme).toContain("the license of the `project_data_license` column of `metadata/projects.tsv`");
+        });
     });
 
     describe("artifact steps (lpm / images / instrument_config)", () => {

@@ -2,7 +2,7 @@
 // README, the column lists come from the constants the table writer uses.
 
 import { BLACK_SIZE_CLASS_BLOCKS, exportedClassSuffix, PARTICLE_CONTEXT_COLUMNS, PARTICLE_CONTEXT_COLUMN_TYPES, PARTICLE_NOT_APPLICABLE_COLUMNS, PIXEL_COLUMNS, PIXEL_COLUMN_TYPE, SIZE_CLASS_BLOCK_TYPES, sizeClassBlocks } from "./binned-computation";
-import { formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, TSV_CONVENTIONS } from "./readme";
+import { DATA_LICENSE_NOTICE, formatTable, PROJECT_COLUMN_DESCRIPTIONS, SAMPLE_COLUMN_DESCRIPTIONS, TSV_CONVENTIONS } from "./readme";
 import { PROJECT_COLUMNS, SAMPLE_COLUMNS } from "./export-metadata";
 import { TableColumnType } from "./table";
 import { BinnedExportBinMode, BinnedExportSizeClasses } from "../../entities/binned-export";
@@ -79,6 +79,10 @@ export function renderBinnedReadme(options: BinnedReadmeOptions): string {
         parts.push(`Requested too: the objects of the black images by size class (${BLACK_SIZE_CLASS_BLOCKS.map((block) => `\`${block}_\``).join(", ")}), after the other blocks.`);
         parts.push("");
     }
+    parts.push("## License");
+    parts.push("");
+    parts.push(DATA_LICENSE_NOTICE);
+    parts.push("");
     parts.push("## Contents");
     parts.push("");
     parts.push("```");

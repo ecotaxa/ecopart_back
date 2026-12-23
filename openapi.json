@@ -2549,6 +2549,17 @@
             "default": true,
             "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
           },
+          "data_license": {
+            "type": "string",
+            "enum": [
+              "CC-BY-4.0",
+              "CC0-1.0",
+              "CC-BY-NC-4.0"
+            ],
+            "default": "CC-BY-4.0",
+            "description": "SPDX identifier of the license of the project data once other users may export them (Public and Open statuses), CC BY 4.0 by default.",
+            "example": "CC-BY-4.0"
+          },
           "privacy_duration": {
             "type": "number",
             "description": "Duration in months for which the project data is private.",
@@ -2717,6 +2728,16 @@
           "ctd_check": {
             "type": "boolean",
             "description": "Warn about the samples without a CTD file; disable it on a project without CTD."
+          },
+          "data_license": {
+            "type": "string",
+            "enum": [
+              "CC-BY-4.0",
+              "CC0-1.0",
+              "CC-BY-NC-4.0"
+            ],
+            "description": "SPDX identifier of the license of the project data once other users may export them (Public and Open statuses).",
+            "example": "CC-BY-4.0"
           },
           "privacy_duration": {
             "type": "number",
@@ -2892,6 +2913,16 @@
           "ctd_check": {
             "type": "boolean",
             "description": "Whether the project warns about its samples without a CTD file."
+          },
+          "data_license": {
+            "type": "string",
+            "enum": [
+              "CC-BY-4.0",
+              "CC0-1.0",
+              "CC-BY-NC-4.0"
+            ],
+            "description": "SPDX identifier of the license of the project data, written in the export metadata.",
+            "example": "CC-BY-4.0"
           },
           "privacy_duration": {
             "type": "number",
