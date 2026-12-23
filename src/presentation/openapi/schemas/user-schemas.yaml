@@ -114,6 +114,11 @@ components:
           type: string
           description: Account creation date.
           example: "2024-01-15T10:30:00.000Z"
+        user_modification_utc_date_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last change of the profile or of the admin right, not of the password. Null when there was none, or none dated yet.
         managing_projects:
           type: array
           description: "Ids of the projects the user manages. Only populated when the requester is an administrator."

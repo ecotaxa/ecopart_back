@@ -224,6 +224,7 @@ export default function ProjectRouter(
      *       | `ecotaxa_project_name` | string | Name of the linked EcoTaxa project |
      *       | `root_folder_path` | string | |
      *       | `project_creation_utc_date_time` | string (ISO timestamp) | |
+     *       | `project_modification_utc_date_time` | string (ISO timestamp) or null | Null when not modified since the creation |
      *       | `nbr_sample` | number | Computed — number of samples of the project, returned for every project |
      *       | `nbr_ctd_sample` | number | Computed — samples with an imported CTD file, returned for every project |
      *       | `instrument_model` | string | Computed — resolved to instrument model IDs |
@@ -2288,6 +2289,7 @@ export default function ProjectRouter(
      *       | `instrument_operator_email` | string | |
      *       | `filename` | string | |
      *       | `sample_creation_utc_date_time` | string (ISO timestamp) | |
+     *       | `sample_modification_utc_date_time` | string (ISO timestamp) or null | Null when not modified since the creation |
      *       | `filter_first_image` | string | |
      *       | `filter_last_image` | string | |
      *       | `visual_qc_status_id` | number | |

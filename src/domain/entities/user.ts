@@ -91,6 +91,8 @@ export interface PublicUserModel {
     country: string;
     user_planned_usage: string;
     user_creation_utc_date_time: string;
+    // Last change of the profile (not of the password); null when there was none
+    user_modification_utc_date_time?: string | null;
 }
 export interface PrivateUserModel extends PublicUserModel, UserResponseModel {
     password_hash?: string;

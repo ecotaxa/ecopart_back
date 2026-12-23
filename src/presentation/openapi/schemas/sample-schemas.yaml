@@ -12,6 +12,11 @@ components:
           type: string
           description: Sample creation date (UTC, ISO format).
           example: "2024-01-15T10:30:00.000Z"
+        sample_modification_utc_date_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last change of the sample (visual QC, CTD, EcoTaxa import or deletion, position used). Null when there was none, or none dated yet.
         sample_name:
           type: string
           description: Sample name.

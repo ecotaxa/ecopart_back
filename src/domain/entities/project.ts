@@ -35,6 +35,8 @@ export interface ProjectResponseModel {
 
     project_id: number;
     project_creation_utc_date_time: string;
+    // Last change of the project or of its members; null when there was none since its creation (or since migration 055)
+    project_modification_utc_date_time?: string | null;
     // Computed from the samples (MIN sampling_utc_date_time), not stored: the privacy delays run from it.
     oldest_sample_utc_date_time: string | null;
 
@@ -175,6 +177,8 @@ export type ProjectPrivacyLevel = "private" | "visible" | "public" | "open";
 export interface PublicProjectResponseModel extends Omit<PublicProjectRequestCreationModel_base, "root_folder_path"> {
     project_id: number;
     project_creation_utc_date_time: string;
+    // Last change of the project or of its members; null when there was none since its creation (or since migration 055)
+    project_modification_utc_date_time?: string | null;
     oldest_sample_utc_date_time: string | null;
     privacy_status: ProjectPrivacyLevel;
     // Only served to admins and to the project's members and managers (see project-access.ts).

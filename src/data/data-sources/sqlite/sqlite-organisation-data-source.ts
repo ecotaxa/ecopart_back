@@ -3,6 +3,7 @@ import { OrganisationDataSource } from "../../interfaces/data-sources/organisati
 import { OrganisationCreationModel, OrganisationMergeIdsModel, OrganisationRequestModel, OrganisationResponseModel, OrganisationUpdateModel } from "../../../domain/entities/organisation";
 import { FilterSearchOptions, PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { normaliseOrganisationName } from "../../../domain/utils/organisation-name";
+import { modificationDateAssignment } from "./modification-date";
 import { sqlIdentifier } from "./sql-identifier";
 import { queueTransaction } from "./sqlite-transaction-queue";
 
@@ -60,6 +61,7 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
             organisation_edmo_id: row.organisation_edmo_id ?? null,
             organisation_ror_id: row.organisation_ror_id ?? null,
             organisation_creation_utc_date_time: row.organisation_creation_utc_date_time,
+            organisation_modification_utc_date_time: row.organisation_modification_utc_date_time ?? null,
             user_count: row.user_count ?? 0,
         }
     }
@@ -132,22 +134,20 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
         });
     }
 
+    // Writes the given fields (undefined: left as it is) and dates the modification
+    private async write(organisation_id: number, fields: Omit<OrganisationUpdateModel, "organisation_id">): Promise<number> {
+        const written = Object.entries(fields).filter(([, value]) => value !== undefined).map(([column, value]) => ({ column, value }));
+        const modification = modificationDateAssignment("organisation_modification_utc_date_time", written);
+        if (!modification) return 0;
+        const set = [...written.map(({ column }) => `${sqlIdentifier(column)} = ?`), modification.sql].join(", ");
+        return run(this.db, `UPDATE organisation SET ${set} WHERE organisation_id = ?;`,
+            [...written.map(({ value }) => value), ...modification.params, organisation_id]);
+    }
+
     async updateOne(organisation: OrganisationUpdateModel): Promise<number> {
         return this.inTransaction(async () => {
-            let changes = 0;
-            if (organisation.organisation_name !== undefined) {
-                changes += await run(this.db, `UPDATE organisation SET organisation_name = ? WHERE organisation_id = ?;`,
-                    [organisation.organisation_name, organisation.organisation_id]);
-            }
-            if (organisation.organisation_edmo_id !== undefined) {
-                changes += await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`,
-                    [organisation.organisation_edmo_id, organisation.organisation_id]);
-            }
-            if (organisation.organisation_ror_id !== undefined) {
-                changes += await run(this.db, `UPDATE organisation SET organisation_ror_id = ? WHERE organisation_id = ?;`,
-                    [organisation.organisation_ror_id, organisation.organisation_id]);
-            }
-            return changes;
+            const { organisation_id, ...fields } = organisation;
+            return this.write(organisation_id, fields);
         });
     }
 
@@ -158,12 +158,10 @@ export class SQLiteOrganisationDataSource implements OrganisationDataSource {
                 [target_id, ...merged_ids]);
             await run(this.db, `DELETE FROM organisation WHERE organisation_id IN (${placeholders});`, merged_ids);
             // After the delete: the EDMO and ROR ids are unique and may still be held by a merged organisation before
-            if (target_ids.organisation_edmo_id !== undefined) {
-                await run(this.db, `UPDATE organisation SET organisation_edmo_id = ? WHERE organisation_id = ?;`, [target_ids.organisation_edmo_id, target_id]);
-            }
-            if (target_ids.organisation_ror_id !== undefined) {
-                await run(this.db, `UPDATE organisation SET organisation_ror_id = ? WHERE organisation_id = ?;`, [target_ids.organisation_ror_id, target_id]);
-            }
+            await this.write(target_id, target_ids);
+            // Modified even without a new id: it gained the users of the merged ones
+            await run(this.db, `UPDATE organisation SET organisation_modification_utc_date_time = ? WHERE organisation_id = ?;`,
+                [new Date().toISOString(), target_id]);
         });
     }
 

@@ -310,6 +310,11 @@ Unhandled promise rejections are logged, never fatal: a crash would interrupt ev
   `PreparedSearchOptions` (`{ filter, sort_by, page, limit }`); `IN` filters take an array value
   and an empty `IN` must match nothing (see the project data source), never everything. Dynamic
   SQL identifiers go through `sqlIdentifier()`.
+- **Modification dates** (055): `<table>_modification_utc_date_time` on `project`, `sample`, `user` and
+  `organisation`, NULL when never modified. The data sources set it on every UPDATE that really changes a
+  value (`modificationDateAssignment`), except for the columns of their `UNTRACKED_COLUMNS` list: add there a
+  column the application writes on its own (computed value, technical follow-up). Members and managers are
+  not in the project row: `UpdateProject` dates the project itself (`markProjectAsModified`).
 - **Files**: user-supplied paths are checked with `isInsideFolder` (`domain/utils/path-containment.ts`)
   except the deliberate `remote/` symlinks; large text files are streamed line by line
   (`text-lines.ts`, `zstd-stream.ts`), never read whole (a TSV over 512 MiB crashed preprod once).

@@ -16,6 +16,7 @@ export interface PrivilegeRepository {
     getContact(project: ProjectRequestModel): Promise<PrivilegeResponseModel>;
     createPrivileges(publicPrivilege: PublicPrivilege): Promise<number>;
     addPrivilege(privilege: PrivilegeRequestCreationModel): Promise<number>;
+    getPrivileges(project: ProjectRequestModel): Promise<PrivilegeResponseModel[]>;
     getPublicPrivileges(project: ProjectRequestModel): Promise<PublicPrivilege | null>;
     // The same for many projects in one query; projects without privileges are absent from the map.
     getPublicPrivilegesOfProjects(project_ids: number[]): Promise<Map<number, PublicPrivilege>>;

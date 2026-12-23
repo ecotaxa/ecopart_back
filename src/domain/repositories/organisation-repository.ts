@@ -4,7 +4,7 @@ import { PreparedSearchOptions, SearchResult } from "../entities/search";
 import { OrganisationRepository } from "../interfaces/repositories/organisation-repository";
 
 // What the organisation search can filter and sort on
-const SEARCH_FIELDS = ["organisation_id", "organisation_name", "organisation_edmo_id", "organisation_ror_id", "organisation_creation_utc_date_time", "user_count"];
+const SEARCH_FIELDS = ["organisation_id", "organisation_name", "organisation_edmo_id", "organisation_ror_id", "organisation_creation_utc_date_time", "organisation_modification_utc_date_time", "user_count"];
 const ORDER_BY = ["asc", "desc"];
 const FILTER_OPERATORS = ["=", ">", "<", ">=", "<=", "<>", "IN", "LIKE"];
 

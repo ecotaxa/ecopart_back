@@ -37,6 +37,9 @@ export class MockPrivilegeRepository implements PrivilegeRepository {
     addPrivilege(): Promise<number> {
         throw new Error("Method not implemented for privilege mock addPrivilege");
     }
+    getPrivileges(): Promise<PrivilegeResponseModel[]> {
+        throw new Error("Method not implemented for privilege mock getPrivileges");
+    }
     getPublicPrivileges(): Promise<PublicPrivilege | null> {
         throw new Error("Method not implemented for privilege mock getPublicPrivileges");
     }

@@ -128,6 +128,8 @@ export class MiddlewareUserValidation implements IMiddlewareUserValidation {
         // User Creation Date Validation
         check('user_creation_utc_date_time')
             .isEmpty().withMessage('User creation date cannot be set manually.'),
+        check('user_modification_utc_date_time')
+            .isEmpty().withMessage('User modification date cannot be set manually.'),
         // Error Handling Middleware
         (req: Request, res: Response, next: NextFunction) => {
             const errors = validationResult(req);

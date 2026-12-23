@@ -61,6 +61,9 @@ export class MockProjectRepository implements ProjectRepository {
     standardUpdateProject(): Promise<number> {
         throw new Error("Method not implemented : standardUpdateProject");
     }
+    markProjectAsModified(): Promise<void> {
+        throw new Error("Method not implemented : markProjectAsModified");
+    }
     createProject(): Promise<number> {
         throw new Error("Method not implemented : createProject");
     }
@@ -95,6 +98,9 @@ export class MockProjectRepository implements ProjectRepository {
 }
 
 export class MockProjectDataSource {
+    markAsModified(): Promise<void> {
+        throw new Error("Method not implemented : markAsModified");
+    }
     create(): Promise<number> {
         throw new Error("Method not implemented : create");
     }

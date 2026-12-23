@@ -3,6 +3,7 @@ import { SQLiteDatabaseWrapper } from "../../interfaces/data-sources/database-wr
 import { ProjectRequestCreationModel, ProjectRequestModel, ProjectUpdateModel, ProjectResponseModel } from "../../../domain/entities/project";
 import { ProjectDataSource } from "../../interfaces/data-sources/project-data-source";
 import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
+import { modificationDateAssignment } from "./modification-date"
 import { sqlIdentifier } from "./sql-identifier"
 
 // Map domain-level field names to the physical SQLite column names where they differ.
@@ -29,6 +30,9 @@ export const OLDEST_SAMPLE_UTC_DATE_TIME_SQL = `(SELECT MIN(sample.sampling_utc_
     AND sample.sampling_utc_date_time GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*')`;
 
 // const DB_TABLE = "project"
+// A backup reads the project, it does not modify it
+const UNTRACKED_COLUMNS = ["last_backup_utc_date_time"]
+
 export class SQLiteProjectDataSource implements ProjectDataSource {
 
     private db: SQLiteDatabaseWrapper
@@ -110,6 +114,7 @@ export class SQLiteProjectDataSource implements ProjectDataSource {
                             instrument_model: row.instrument_model_name,
                             serial_number: row.serial_number,
                             project_creation_utc_date_time: row.project_creation_utc_date_time,
+                            project_modification_utc_date_time: row.project_modification_utc_date_time ?? null,
                             oldest_sample_utc_date_time: row.oldest_sample_utc_date_time ?? null,
                             ecotaxa_project_id: row.ecotaxa_project_id,
                             ecotaxa_project_name: row.ecotaxa_project_name,
@@ -144,6 +149,7 @@ export class SQLiteProjectDataSource implements ProjectDataSource {
         const { project_id, ...projectData } = project; // Destructure the project object
 
         const params: any[] = []
+        const written: { column: string, value: unknown }[] = []
         let placeholders: string = ""
         for (const [key, value] of Object.entries(projectData)) {
             if (key == "enable_descent_filter" || key == "filtered_project" || key == "time_duration_check" || key == "ctd_check") {
@@ -151,9 +157,15 @@ export class SQLiteProjectDataSource implements ProjectDataSource {
             } else {
                 params.push(value)
             }
+            written.push({ column: toPhysicalColumn(key), value: params[params.length - 1] })
             placeholders = placeholders + sqlIdentifier(toPhysicalColumn(key)) + "=(?),"
         }
         placeholders = placeholders.slice(0, -1);
+        const modification = modificationDateAssignment("project_modification_utc_date_time", written, UNTRACKED_COLUMNS)
+        if (modification) {
+            placeholders += ", " + modification.sql
+            params.push(...modification.params)
+        }
         params.push(project_id)
 
         const sql = `UPDATE project SET ` + placeholders + ` WHERE project_id=(?);`;
@@ -169,6 +181,14 @@ export class SQLiteProjectDataSource implements ProjectDataSource {
             });
         })
     }
+
+    async markAsModified(project_id: number): Promise<void> {
+        const sql = `UPDATE project SET project_modification_utc_date_time = (?) WHERE project_id = (?);`;
+        await new Promise<void>((resolve, reject) => {
+            this.db.run(sql, [new Date().toISOString(), project_id], (err) => err ? reject(err) : resolve());
+        })
+    }
+
     async getAll(options: PreparedSearchOptions, with_sample_counts = false): Promise<SearchResult<ProjectResponseModel>> {
         // A sample total is an expression, any other field a column.
         const toSqlField = (field: string): string =>
@@ -292,6 +312,7 @@ export class SQLiteProjectDataSource implements ProjectDataSource {
                             instrument_model: row.instrument_model_name,
                             serial_number: row.serial_number,
                             project_creation_utc_date_time: row.project_creation_utc_date_time,
+                            project_modification_utc_date_time: row.project_modification_utc_date_time ?? null,
                             oldest_sample_utc_date_time: row.oldest_sample_utc_date_time ?? null,
                             ecotaxa_project_id: row.ecotaxa_project_id,
                             ecotaxa_project_name: row.ecotaxa_project_name,

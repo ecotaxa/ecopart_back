@@ -295,6 +295,8 @@ export class MiddlewareProjectValidation implements IMiddlewareProjectValidation
         // Project Creation Date Validation
         check('project_creation_utc_date_time')
             .isEmpty().withMessage('Project creation date cannot be set manually.'),
+        check('project_modification_utc_date_time')
+            .isEmpty().withMessage('Project modification date cannot be set manually.'),
         // ecotaxa_project_id Validation
         check('ecotaxa_project_id').optional({ nullable: true })
             .custom((value, { req }) => {

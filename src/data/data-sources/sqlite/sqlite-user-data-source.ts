@@ -3,6 +3,7 @@ import { AuthUserCredentialsModel, } from "../../../domain/entities/auth";
 import { UserDataSource } from "../../interfaces/data-sources/user-data-source";
 import { SQLiteDatabaseWrapper } from "../../interfaces/data-sources/database-wrapper";
 import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
+import { modificationDateAssignment } from "./modification-date"
 import { sqlIdentifier } from "./sql-identifier"
 import { resolveOrganisationId } from "./sqlite-organisation-data-source"
 
@@ -10,6 +11,9 @@ import { resolveOrganisationId } from "./sqlite-organisation-data-source"
 // filters and sorts on it. A deleted user's is "anonymized", as the user deletion wrote it before 048.
 const USER_ROWS = `(SELECT u.*, CASE WHEN u.deleted IS NOT NULL THEN 'anonymized' ELSE coalesce(o.organisation_name, '') END AS organisation
     FROM user u LEFT JOIN organisation o ON o.organisation_id = u.organisation_id) AS user`
+
+// The sign-in mechanics (password, e-mail validation, legacy account) are not a modification of the profile
+const UNTRACKED_COLUMNS = ["password_hash", "reset_password_code", "confirmation_code", "valid_email", "legacy_password_set", "legacy_ecopart_user_id"]
 
 export class SQLiteUserDataSource implements UserDataSource {
 
@@ -94,6 +98,7 @@ export class SQLiteUserDataSource implements UserDataSource {
                         country: row.country,
                         user_planned_usage: row.user_planned_usage,
                         user_creation_utc_date_time: row.user_creation_utc_date_time,
+                        user_modification_utc_date_time: row.user_modification_utc_date_time ?? null,
                         deleted: row.deleted,
                         legacy_ecopart_user_id: row.legacy_ecopart_user_id,
                         legacy_password_set: row.legacy_password_set === null || row.legacy_password_set === undefined ? null : row.legacy_password_set == 1
@@ -200,6 +205,7 @@ export class SQLiteUserDataSource implements UserDataSource {
                             country: row.country,
                             user_planned_usage: row.user_planned_usage,
                             user_creation_utc_date_time: row.user_creation_utc_date_time,
+                            user_modification_utc_date_time: row.user_modification_utc_date_time ?? null,
                             deleted: row.deleted,
                             legacy_ecopart_user_id: row.legacy_ecopart_user_id,
                             legacy_password_set: row.legacy_password_set === null || row.legacy_password_set === undefined ? null : row.legacy_password_set == 1
@@ -222,6 +228,7 @@ export class SQLiteUserDataSource implements UserDataSource {
         }
 
         const params: any[] = []
+        const written: { column: string, value: unknown }[] = []
         let placeholders: string = ""
         for (const [key, value] of Object.entries(userData)) {
             if (key == "is_admin" || key == "valid_email" || key == "legacy_password_set") { // TODO somewhere else?
@@ -229,9 +236,15 @@ export class SQLiteUserDataSource implements UserDataSource {
             } else {
                 params.push(value)
             }
+            written.push({ column: key, value: params[params.length - 1] })
             placeholders = placeholders + sqlIdentifier(key) + "=(?),"
         }
         placeholders = placeholders.slice(0, -1);
+        const modification = modificationDateAssignment("user_modification_utc_date_time", written, UNTRACKED_COLUMNS)
+        if (modification) {
+            placeholders += ", " + modification.sql
+            params.push(...modification.params)
+        }
         params.push(user_id)
 
         const sql = `UPDATE user SET ` + placeholders + ` WHERE user_id=(?);`;
@@ -283,6 +296,7 @@ export class SQLiteUserDataSource implements UserDataSource {
                             country: row.country,
                             user_planned_usage: row.user_planned_usage,
                             user_creation_utc_date_time: row.user_creation_utc_date_time,
+                            user_modification_utc_date_time: row.user_modification_utc_date_time ?? null,
                             deleted: row.deleted,
                             legacy_ecopart_user_id: row.legacy_ecopart_user_id,
                             legacy_password_set: row.legacy_password_set === null || row.legacy_password_set === undefined ? null : row.legacy_password_set == 1

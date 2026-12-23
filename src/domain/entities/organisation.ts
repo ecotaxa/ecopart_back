@@ -6,6 +6,7 @@ export interface OrganisationResponseModel {
     // ROR id, e.g. "05r5y6641" (https://ror.org/05r5y6641)
     organisation_ror_id: string | null;
     organisation_creation_utc_date_time: string;
+    organisation_modification_utc_date_time?: string | null;
     // Active (not deleted) users of the organisation
     user_count: number;
 }

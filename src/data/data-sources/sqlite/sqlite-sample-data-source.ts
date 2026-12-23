@@ -5,6 +5,7 @@ import { SampleDataSource } from "../../interfaces/data-sources/sample-data-sour
 import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
 import { EcoTaxaHistogramState, EcoTaxaImportedSample, ExploreSampleQuery, ExploreSampleRow, StoredEcoTaxaHistogram, StoredEcoTaxaStats } from "../../../domain/entities/explore";
 import { ProjectStatsSampleRow } from "../../../domain/entities/project-stats";
+import { modificationDateAssignment } from "./modification-date"
 import { sqlIdentifier } from "./sql-identifier"
 import { queueTransaction } from "./sqlite-transaction-queue"
 //import { PreparedSearchOptions, SearchResult } from "../../../domain/entities/search";
@@ -40,6 +41,7 @@ function mapRowToPublicSample(row: any): PublicSampleModel {
         instrument_operator_email: row.instrument_operator_email,
         filename: row.filename,
         sample_creation_utc_date_time: row.sample_creation_utc_date_time,
+        sample_modification_utc_date_time: row.sample_modification_utc_date_time ?? null,
         filter_first_image: row.filter_first_image,
         filter_last_image: row.filter_last_image,
         instrument_settings_acq_gain: row.instrument_settings_acq_gain,
@@ -176,6 +178,15 @@ const EXPLORE_MINUTE_OF_DAY = `(CAST(strftime('%H', ${EXPLORE_SAMPLING_TIME}) AS
 const escapeLike = (fragment: string) => fragment.replace(/[\\%_]/g, (c) => "\\" + c);
 
 // const DB_TABLE = "sample"
+// Written by the application on its own: what it computes or reads again from the files, and the follow-up
+// of an EcoTaxa import (its outcome, ecotaxa_sample_imported and its date, is a modification)
+const UNTRACKED_COLUMNS = [
+    "nb_particles", "particle_min_area_px", "particle_max_area_px",
+    "nb_particles_descent_filter", "particle_min_area_px_descent_filter", "particle_max_area_px_descent_filter",
+    "min_pressure", "instrument_settings_acq_frequency_hz",
+    "ecotaxa_sample_id", "ecotaxa_import_status_id", "ecotaxa_sample_task_id", "ecotaxa_import_task_id",
+]
+
 export class SQLiteSampleDataSource implements SampleDataSource {
 
     private db: SQLiteDatabaseWrapper
@@ -346,9 +357,9 @@ export class SQLiteSampleDataSource implements SampleDataSource {
 
     async deleteOneEcoTaxaSample(sample: SampleIdModel): Promise<number> {
         // reset to null and 0 ecotaxa fields based on sample_id
-        const sql = `UPDATE sample SET ecotaxa_sample_imported = 0, ecotaxa_sample_import_utc_date_time = NULL, ecotaxa_sample_id = NULL, ecotaxa_sample_tsv_file_name = NULL, ecotaxa_sample_local_folder_tsv_path = NULL, ecotaxa_sample_nb_images = NULL, ecotaxa_import_status_id = NULL, ecotaxa_sample_task_id = NULL, ecotaxa_import_task_id = NULL WHERE sample_id = (?)`;
+        const sql = `UPDATE sample SET ecotaxa_sample_imported = 0, ecotaxa_sample_import_utc_date_time = NULL, ecotaxa_sample_id = NULL, ecotaxa_sample_tsv_file_name = NULL, ecotaxa_sample_local_folder_tsv_path = NULL, ecotaxa_sample_nb_images = NULL, ecotaxa_import_status_id = NULL, ecotaxa_sample_task_id = NULL, ecotaxa_import_task_id = NULL, sample_modification_utc_date_time = CASE WHEN ecotaxa_sample_imported = 1 THEN (?) ELSE sample_modification_utc_date_time END WHERE sample_id = (?)`;
         return await new Promise((resolve, reject) => {
-            this.db.run(sql, [sample.sample_id], function (err) {
+            this.db.run(sql, [new Date().toISOString(), sample.sample_id], function (err) {
                 if (err) {
                     console.log("DB error--", err)
                     reject(err);
@@ -773,6 +784,7 @@ export class SQLiteSampleDataSource implements SampleDataSource {
     async updateOne(sample: PrivateSampleUpdateModel): Promise<number> {
         const { sample_id, ...sampleData } = sample; // Destructure the sample object
         const params: any[] = []
+        const written: { column: string, value: unknown }[] = []
         let placeholders: string = ""
         // Generate sql and params
         for (const [key, value] of Object.entries(sampleData)) {
@@ -782,10 +794,16 @@ export class SQLiteSampleDataSource implements SampleDataSource {
             } else {
                 params.push(value)
             }
+            written.push({ column: key, value: params[params.length - 1] })
             placeholders = placeholders + sqlIdentifier(key) + "=(?),"
         }
         // Remove last ,
         placeholders = placeholders.slice(0, -1);
+        const modification = modificationDateAssignment("sample_modification_utc_date_time", written, UNTRACKED_COLUMNS)
+        if (modification) {
+            placeholders += ", " + modification.sql
+            params.push(...modification.params)
+        }
         // add sample_id to params
         params.push(sample_id)
 
@@ -806,13 +824,20 @@ export class SQLiteSampleDataSource implements SampleDataSource {
     async updateMany(sampleData: Partial<SampleUpdateModel>, filter: MinimalSampleRequestModel): Promise<number> {
         const { sample_id: _ignored, ...data } = sampleData as Record<string, unknown>;
         const setParams: unknown[] = [];
+        const written: { column: string, value: unknown }[] = [];
         let setPlaceholders = "";
         for (const [key, value] of Object.entries(data)) {
             if (value === undefined) continue;
             setParams.push(typeof value === "boolean" ? (value ? 1 : 0) : value);
+            written.push({ column: key, value: setParams[setParams.length - 1] });
             setPlaceholders += `${sqlIdentifier(key)} = (?),`;
         }
         setPlaceholders = setPlaceholders.slice(0, -1);
+        const modification = modificationDateAssignment("sample_modification_utc_date_time", written, UNTRACKED_COLUMNS);
+        if (modification) {
+            setPlaceholders += `, ${modification.sql}`;
+            setParams.push(...modification.params);
+        }
 
         const whereParams: unknown[] = [];
         let wherePlaceholders = "";

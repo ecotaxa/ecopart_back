@@ -10,6 +10,8 @@ export interface ProjectRepository {
     formatProjectRequestCreationModel(public_project: PublicProjectRequestCreationModel, instrument: InstrumentModelResponseModel): ProjectRequestCreationModel;
     toPublicProject(project: ProjectResponseModel, privileges: PublicPrivilege): PublicProjectResponseModel;
     standardUpdateProject(project_to_update: ProjectUpdateModel): Promise<number>;
+    // Dates a modification kept outside the project row (its members and managers)
+    markProjectAsModified(project_id: number): Promise<void>;
     createProject(project: ProjectRequestCreationModel): Promise<number>;
     getProject(project: ProjectRequestModel): Promise<ProjectResponseModel | null>;
     computeDefaultDepthOffset(instrument_model: string): number | undefined;

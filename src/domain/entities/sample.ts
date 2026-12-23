@@ -65,6 +65,7 @@ export interface SampleRequestCreationModel {
 export interface PrivateSampleModel extends SampleRequestCreationModel {
     sample_id: number;                          // Sample internal identifier
     sample_creation_utc_date_time: string;               // Creation date in ISO format
+    sample_modification_utc_date_time?: string | null;   // Last change of the sample by a user or an import; null when there was none
     visual_qc_status_id: number;                // Quality check status
     visual_qc_comment: string | null;           // QC reviewer comment (null until reviewed)
     visual_qc_validation_utc_date_time: string | null; // When the sample was validated/rejected (null until reviewed = source of truth for "reviewed")

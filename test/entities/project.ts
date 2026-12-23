@@ -548,6 +548,7 @@ export const projectResponseModel: PublicProjectResponseModel & ProjectResponseM
     project_creation_utc_date_time: '2024-04-29 15:43:10',
     oldest_sample_utc_date_time: '2024-04-29T15:43:10Z',
     privacy_status: "open",
+    project_modification_utc_date_time: null,
     last_backup_utc_date_time: null
 }
 
@@ -560,6 +561,7 @@ export const projectResponseModel2: PublicProjectResponseModel & ProjectResponse
     project_creation_utc_date_time: '2024-04-30 12:15:11',
     oldest_sample_utc_date_time: '2024-04-30T12:15:11Z',
     privacy_status: "open",
+    project_modification_utc_date_time: null,
     last_backup_utc_date_time: null
 }
 

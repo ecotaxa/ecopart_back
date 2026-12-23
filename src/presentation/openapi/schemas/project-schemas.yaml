@@ -292,6 +292,11 @@ components:
           type: string
           description: Project creation date.
           example: "2024-01-15T10:30:00.000Z"
+        project_modification_utc_date_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last change of the project or of its members and managers. Null when there was none, or none dated yet.
         oldest_sample_utc_date_time:
           type: string
           nullable: true

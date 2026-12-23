@@ -11,7 +11,7 @@ import { MockEcotaxaAccountRepository, MockUserRepository } from "../../../mocks
 import { MockPrivilegeRepository } from "../../../mocks/privilege-mock";
 import { MockInstrumentModelRepository } from "../../../mocks/instrumentModel-mock";
 import { MockSampleRepository } from "../../../mocks/sample-mock";
-import { PublicPrivilege } from "../../../../src/domain/entities/privilege";
+import { PrivilegeResponseModel, PublicPrivilege } from "../../../../src/domain/entities/privilege";
 import { publicPrivileges } from "../../../entities/privilege";
 import { instrument_model_response } from "../../../entities/instrumentModel";
 
@@ -41,6 +41,9 @@ beforeEach(() => {
     mockPrivilegeRepository = new MockPrivilegeRepository()
     mockEcotaxaAccountRepository = new MockEcotaxaAccountRepository()
     mockSampleRepository = new MockSampleRepository()
+    // The same members as publicPrivileges
+    jest.spyOn(mockPrivilegeRepository, "getPrivileges").mockResolvedValue([{ user_id: 1, project_id: 1, privilege_name: "manager", contact: true } as PrivilegeResponseModel])
+    jest.spyOn(mockProjectRepository, "markProjectAsModified").mockResolvedValue()
 })
 
 test("Current_user is deleted or invalid", async () => {
@@ -673,5 +676,42 @@ describe("Accounts newly named by the project", () => {
 
         expect(mockUserRepository.getUser).toBeCalledTimes(0)
         expect(mockPrivilegeRepository.addPrivilege).toBeCalledTimes(0)
+    })
+})
+
+describe("Modification date of the members", () => {
+    const user = (user_id: number) => ({ user_id, user_name: "U" + user_id, email: user_id + "@lov.fr" })
+
+    const save = async (managers: number[], members: number[], contact: number) => {
+        jest.spyOn(mockUserRepository, "ensureUserCanBeUsed").mockResolvedValue()
+        jest.spyOn(mockUserRepository, "isAdmin").mockResolvedValue(true)
+        jest.spyOn(mockUserRepository, "ensureTypedUserCanBeUsed").mockResolvedValue()
+        jest.spyOn(mockProjectRepository, "getProject").mockResolvedValue(projectResponseModel)
+        jest.spyOn(mockProjectRepository, "toPublicProject").mockReturnValue(projectResponseModel)
+        jest.spyOn(mockPrivilegeRepository, "ensurePrivilegeCoherence").mockReturnValue(undefined as never)
+        jest.spyOn(mockPrivilegeRepository, "getPublicPrivileges").mockResolvedValue(publicPrivileges)
+        jest.spyOn(mockPrivilegeRepository, "getPrivileges").mockResolvedValue([
+            { user_id: 1, privilege_name: "manager", contact: true },
+            { user_id: 2, privilege_name: "member", contact: false },
+        ] as PrivilegeResponseModel[])
+        jest.spyOn(mockPrivilegeRepository, "deletePrivileges").mockResolvedValue(2)
+        jest.spyOn(mockPrivilegeRepository, "createPrivileges").mockResolvedValue(managers.length + members.length)
+        const updateProjectUseCase = new UpdateProject(mockUserRepository, mockProjectRepository, mockInstrumentModelRepository, mockPrivilegeRepository, mockEcotaxaAccountRepository, mockSampleRepository, "data_storage/ecopart_data_to_import/")
+        await updateProjectUseCase.execute({ user_id: 1 }, { project_id: 1, managers: managers.map(user), members: members.map(user), contact: user(contact) })
+    }
+
+    test("the same members saved again : the project is not modified", async () => {
+        await save([1], [2], 1)
+        expect(mockProjectRepository.markProjectAsModified).toBeCalledTimes(0)
+    })
+
+    test.each([
+        ["a member added", [1], [2, 3], 1],
+        ["a member removed", [1], [], 1],
+        ["a role changed", [1, 2], [], 1],
+        ["the contact changed", [1], [2], 2],
+    ])("%s : the project is modified", async (_name, managers, members, contact) => {
+        await save(managers, members, contact)
+        expect(mockProjectRepository.markProjectAsModified).toBeCalledWith(1)
     })
 })

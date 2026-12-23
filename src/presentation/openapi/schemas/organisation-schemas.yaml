@@ -23,6 +23,11 @@ components:
         organisation_creation_utc_date_time:
           type: string
           format: date-time
+        organisation_modification_utc_date_time:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last change of the name or ids, or last merge into it. Null when there was none, or none dated yet.
         user_count:
           type: integer
           description: Active (not deleted) users of the organisation.

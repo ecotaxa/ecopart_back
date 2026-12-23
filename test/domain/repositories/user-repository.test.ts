@@ -808,7 +808,8 @@ describe("User Repository", () => {
                 organisation: 'LOV',
                 country: 'France',
                 user_planned_usage: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
-                user_creation_utc_date_time: '2023-08-01 10:30:00'
+                user_creation_utc_date_time: '2023-08-01 10:30:00',
+                user_modification_utc_date_time: null
             }
             const result: PublicUserModel = userRepository.toPublicUser(inputData);
             expect(result).toStrictEqual(expectedData)

@@ -7,7 +7,7 @@ import { UserRepository } from "../../interfaces/repositories/user-repository";
 import { UpdateProjectUseCase } from "../../interfaces/use-cases/project/update-project";
 import { InstrumentModelRepository } from "../../interfaces/repositories/instrument_model-repository";
 import { PrivilegeRepository } from "../../interfaces/repositories/privilege-repository";
-import { PublicPrivilege } from "../../entities/privilege";
+import { PrivilegeResponseModel, PublicPrivilege } from "../../entities/privilege";
 import { EcotaxaAccountRepository } from "../../interfaces/repositories/ecotaxa_account-repository";
 import { SampleRepository } from "../../interfaces/repositories/sample-repository";
 import { ProjectAccessPolicy } from "./project-access";
@@ -229,6 +229,8 @@ export class UpdateProject implements UpdateProjectUseCase {
         // Validate users privileges
         await this.validateUsersPrivileges(privilege);
 
+        const previous = await this.privilegeRepository.getPrivileges({ project_id: privilege.project_id });
+
         // Delete all existing privileges
         await this.privilegeRepository.deletePrivileges({ project_id: privilege.project_id });
 
@@ -239,6 +241,21 @@ export class UpdateProject implements UpdateProjectUseCase {
         if (number_of_created_privileges !== privilege.members.length + privilege.managers.length) {
             throw new Error("Privileges partially updated, please check members, managers and contact. Other project properties were not updated due to this error, please try again.");
         }
+
+        // The privileges are replaced as a whole on every save: only a real change dates the project
+        if (this.privilegesDiffer(previous, privilege)) {
+            await this.projectRepository.markProjectAsModified(privilege.project_id);
+        }
+    }
+
+    private privilegesDiffer(previous: PrivilegeResponseModel[], next: PublicPrivilege): boolean {
+        const keyOf = (user_id: number, role: string, contact: boolean) => `${user_id} ${role} ${contact}`;
+        const before = new Set(previous.map(privilege => keyOf(privilege.user_id, privilege.privilege_name, !!privilege.contact)));
+        const after = new Set([
+            ...next.managers.map(user => keyOf(user.user_id, "manager", user.user_id === next.contact.user_id)),
+            ...next.members.map(user => keyOf(user.user_id, "member", user.user_id === next.contact.user_id)),
+        ]);
+        return before.size !== after.size || [...after].some(key => !before.has(key));
     }
 
     private async validateUsersPrivileges(privilege: PublicPrivilege): Promise<void> {

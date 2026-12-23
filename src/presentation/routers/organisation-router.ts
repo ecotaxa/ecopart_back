@@ -66,7 +66,8 @@ export default function OrganisationRouter(
      *     description: |
      *       Paginated, filtered and sorted list of the organisations, with their number of active users.
      *       Filter and sort fields: `organisation_id`, `organisation_name`, `organisation_edmo_id`,
-     *       `organisation_ror_id`, `organisation_creation_utc_date_time`, `user_count`. Admins only.
+     *       `organisation_ror_id`, `organisation_creation_utc_date_time`,
+     *       `organisation_modification_utc_date_time`, `user_count`. Admins only.
      *     tags: [Organisations]
      *     security:
      *       - cookieAccessToken: []

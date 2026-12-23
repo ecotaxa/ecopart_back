@@ -219,6 +219,7 @@ export default function UsersRouter(
      *       | `country` | string |
      *       | `user_planned_usage` | string |
      *       | `user_creation_utc_date_time` | string (ISO timestamp) |
+     *       | `user_modification_utc_date_time` | string (ISO timestamp) or null |
      *       | `confirmation_code` | string or null |
      *       | `reset_password_code` | string or null |
      *       | `deleted` | string (ISO timestamp) or null |
