@@ -183,6 +183,8 @@ export interface PublicProjectRequestCreationModel extends PublicProjectRequestC
 
 // The privacy status of a project moves from private to visible, public then open as the delays
 // set by its managers elapse after its creation date (see domain/utils/project-privacy.ts).
+// These ids keep the former names: users see the statuses as Private, Public, Open and Open+
+// (PRIVACY_LEVEL_NAMES, also written in the exports).
 export type ProjectPrivacyLevel = "private" | "visible" | "public" | "open";
 
 export interface PublicProjectResponseModel extends Omit<PublicProjectRequestCreationModel_base, "root_folder_path"> {

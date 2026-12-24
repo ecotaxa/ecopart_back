@@ -2557,7 +2557,7 @@
               "CC-BY-NC-4.0"
             ],
             "default": "CC-BY-4.0",
-            "description": "SPDX identifier of the license of the project data once other users may export them (Public and Open statuses), CC BY 4.0 by default.",
+            "description": "SPDX identifier of the license of the project data once other users may export them (statuses shown Open and Open+, ids `public` and `open`), CC BY 4.0 by default.",
             "example": "CC-BY-4.0"
           },
           "privacy_duration": {
@@ -2567,12 +2567,12 @@
           },
           "visible_duration": {
             "type": "number",
-            "description": "Duration in months for which the project data is visible (metadata only).",
+            "description": "Duration in months for which the project is `visible`, shown Public (samples and QC graphs, no export).",
             "example": 36
           },
           "public_duration": {
             "type": "number",
-            "description": "Duration in months for which the project data is fully public.",
+            "description": "Duration in months for which the project is `public`, shown Open (binned export), before it becomes `open`, shown Open+.",
             "example": 48
           },
           "instrument_model": {
@@ -2736,7 +2736,7 @@
               "CC0-1.0",
               "CC-BY-NC-4.0"
             ],
-            "description": "SPDX identifier of the license of the project data once other users may export them (Public and Open statuses).",
+            "description": "SPDX identifier of the license of the project data once other users may export them (statuses shown Open and Open+, ids `public` and `open`).",
             "example": "CC-BY-4.0"
           },
           "privacy_duration": {
@@ -2835,7 +2835,7 @@
               "public",
               "open"
             ],
-            "description": "Current privacy status, computed from `oldest_sample_utc_date_time` and the three durations\nbelow (months). A project without any sample is `private`.\nFor a user without privilege on the project: `private` = metadata only, `visible` = samples\nand QC graphs too, `public` = binned export too, `open` = EcoTaxa classification data too.\nMembers and managers are not bound by it.\n",
+            "description": "Current privacy status, computed from `oldest_sample_utc_date_time` and the three durations\nbelow (months). A project without any sample is `private`.\nFor a user without privilege on the project: `private` = metadata only, `visible` = samples\nand QC graphs too, `public` = binned export too, `open` = EcoTaxa classification data too.\nThe ids keep the former names: the UI shows them as Private, Public, Open and Open+.\nMembers and managers are not bound by it.\n",
             "example": "visible"
           },
           "root_folder_path": {
@@ -3032,19 +3032,19 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the project becomes visible."
+            "description": "When the project becomes `visible` (shown Public)."
           },
           "public_utc_date_time": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the project becomes public."
+            "description": "When the project becomes `public` (shown Open)."
           },
           "open_utc_date_time": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the project becomes open."
+            "description": "When the project becomes `open` (shown Open+)."
           }
         },
         "required": [

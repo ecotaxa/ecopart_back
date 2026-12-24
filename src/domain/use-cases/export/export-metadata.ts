@@ -13,7 +13,7 @@ import { TaskRepository } from "../../interfaces/repositories/task-repository";
 import { EcotaxaAccountRepository } from "../../interfaces/repositories/ecotaxa_account-repository";
 import { InstrumentModelRepository } from "../../interfaces/repositories/instrument_model-repository";
 import { buildImageFilteringMetadata } from "../sample/qc-graphs-builder";
-import { computeProjectPrivacy } from "../../utils/project-privacy";
+import { computeProjectPrivacy, PRIVACY_LEVEL_NAMES } from "../../utils/project-privacy";
 import { effectiveDepthOffset } from "../../utils/depth-offset";
 import { dateValue, TableColumn, tableFileName, TableValue, writeTable } from "./table";
 import { fileSizeLabel } from "./export-log";
@@ -247,13 +247,13 @@ export class ExportMetadataWriter {
                 project_enable_descent_filter: cell(project.enable_descent_filter),
                 project_creation_utc_date_time: dateValue(project.project_creation_utc_date_time),
                 project_export_utc_date_time: export_started_at,
-                project_privacy: computeProjectPrivacy(
+                project_privacy: PRIVACY_LEVEL_NAMES[computeProjectPrivacy(
                     project.oldest_sample_utc_date_time,
                     project.privacy_duration,
                     project.visible_duration,
                     project.public_duration,
                     export_started_at,
-                ),
+                )],
                 project_privacy_delay: cell(project.privacy_duration),
                 project_general_download_delay: cell(project.visible_duration),
                 project_ecotaxa_classification_download_delay: cell(project.public_duration),

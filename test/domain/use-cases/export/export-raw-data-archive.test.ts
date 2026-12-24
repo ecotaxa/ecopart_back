@@ -413,6 +413,20 @@ describe("ExportRawData — produced archive", () => {
             expect(rows[0].project_members).toBe("Jane Doe <jane@example.org>");
         });
 
+        // The status is written under the name users know (private, public, open, open+), not its id.
+        test.each([
+            [1200, 0, 0, "private"],
+            [0, 1200, 0, "public"],   // id visible
+            [0, 0, 1200, "open"],     // id public
+            [0, 0, 0, "open+"],       // id open
+        ])("delays %i/%i/%i months write the project privacy %s", async (privacy_duration, visible_duration, public_duration, name) => {
+            const dated = project({ project_id: 1, oldest_sample_utc_date_time: "2020-01-01T00:00:00Z", privacy_duration, visible_duration, public_duration });
+            await runExport([validated(sampleModel_1, { sample_id: 1, project_id: 1 })], ["metadata"], [dated]);
+
+            const { rows } = parseTsv(await zipEntryContent(zip_path(), "metadata/projects.tsv"));
+            expect(rows[0].project_privacy).toBe(name);
+        });
+
         test("the data license of the project is written, and the README says where to find it", async () => {
             await runExport([validated(sampleModel_1, { sample_id: 1, project_id: 1 })], ["metadata"], [project({ project_id: 1, data_license: "CC0-1.0" })]);
 
