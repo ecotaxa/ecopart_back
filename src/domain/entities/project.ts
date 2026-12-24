@@ -1,5 +1,13 @@
 import { MinimalUserModel } from "./user";
 
+// The license under which a project's data may be reused once its privacy status lets other users
+// export them (public: binned export, open: EcoTaxa export). SPDX identifiers, as written in the
+// export metadata; the Creative Commons choices of EcoTaxa. CC BY 4.0, the license of Argo data, is
+// the default and the license of the projects created before the choice existed (migration 056).
+export const DATA_LICENSES = ["CC-BY-4.0", "CC0-1.0", "CC-BY-NC-4.0"] as const;
+export type DataLicense = typeof DATA_LICENSES[number];
+export const DEFAULT_DATA_LICENSE: DataLicense = "CC-BY-4.0";
+
 
 export interface ProjectRequestCreationModel {
     root_folder_path: string;
@@ -19,6 +27,7 @@ export interface ProjectRequestCreationModel {
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
     ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
+    data_license?: DataLicense;        // license of the data once the project is public; CC BY 4.0 when not given
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -55,6 +64,7 @@ export interface ProjectResponseModel {
     filtered_project: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check: boolean;     // warn when the samples span more than a year; disabled on a long project
     ctd_check: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
+    data_license: DataLicense;         // license of the data once the project is public
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -89,6 +99,7 @@ export interface ProjectUpdateModel {
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
     ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
+    data_license?: DataLicense;        // license of the data once the project is public; CC BY 4.0 when not given
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;
@@ -119,6 +130,7 @@ export interface PublicProjectUpdateModel {
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
     ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
+    data_license?: DataLicense;        // license of the data once the project is public; CC BY 4.0 when not given
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;
@@ -151,6 +163,7 @@ export interface PublicProjectRequestCreationModel_base {
     filtered_project?: boolean;        // the data were filtered before their import (asked of a UVP5HD project)
     time_duration_check?: boolean;     // warn when the samples span more than a year; disabled on a long project
     ctd_check?: boolean;               // warn about the samples without a CTD file; disabled on a project without CTD
+    data_license?: DataLicense;        // license of the data once the project is public; CC BY 4.0 when not given
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -170,6 +183,8 @@ export interface PublicProjectRequestCreationModel extends PublicProjectRequestC
 
 // The privacy status of a project moves from private to visible, public then open as the delays
 // set by its managers elapse after its creation date (see domain/utils/project-privacy.ts).
+// These ids keep the former names: users see the statuses as Private, Public, Open and Open+
+// (PRIVACY_LEVEL_NAMES, also written in the exports).
 export type ProjectPrivacyLevel = "private" | "visible" | "public" | "open";
 
 export interface PublicProjectResponseModel extends Omit<PublicProjectRequestCreationModel_base, "root_folder_path"> {

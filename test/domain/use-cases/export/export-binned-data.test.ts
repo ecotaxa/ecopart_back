@@ -353,6 +353,8 @@ describe("ExportBinnedData", () => {
             expect(parseTsv(entries["metadata/samples.tsv"])[0]).toMatchObject({ ecopart_sample_id: "7" });
             expect(entries["README.md"]).toContain("# EcoPart binned export");
             expect(entries["README.md"]).toContain("depth bins of 5 m");
+            expect(parseTsv(entries["metadata/projects.tsv"])[0]).toMatchObject({ project_data_license: "CC-BY-4.0" });
+            expect(entries["README.md"]).toContain("## License");
             expect(progress_messages.some((m) => m.includes(`${sampleModel_1.sample_name}: 3 depth bin(s) of 5 m from 2 image(s) used`))).toBe(true);
             expect(mockSampleRepository.readPivotImages).toBeCalledWith(1, sampleModel_1.sample_name, "UVP5HD");
         });

@@ -89,7 +89,7 @@ export class ProjectRepositoryImpl implements ProjectRepository {
     }
 
     async standardUpdateProject(project: ProjectUpdateModel): Promise<number> {
-        const params_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_id", "ecotaxa_project_name", "ecotaxa_instance_id", "last_backup_utc_date_time"]
+        const params_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "data_license", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_id", "ecotaxa_project_name", "ecotaxa_instance_id", "last_backup_utc_date_time"]
         const updated_project_nb = await this.updateProject(project, params_restricted)
         return updated_project_nb
     }
@@ -97,10 +97,10 @@ export class ProjectRepositoryImpl implements ProjectRepository {
     // `with_sample_counts` adds the sample totals of each project to the result.
     async standardGetProjects(options: PreparedSearchOptions, with_sample_counts?: boolean): Promise<SearchResult<ProjectResponseModel>> {
         // Can be filtered by 
-        const filter_params_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_name", "project_creation_utc_date_time", "nbr_sample", "nbr_ctd_sample"]
+        const filter_params_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "data_license", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_name", "project_creation_utc_date_time", "nbr_sample", "nbr_ctd_sample"]
 
         // Can be sort_by
-        const sort_param_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_name", "project_creation_utc_date_time", "nbr_sample", "nbr_ctd_sample"]
+        const sort_param_restricted = ["project_id", "root_folder_path", "project_title", "project_acronym", "project_description", "cruise", "ship", "data_owner_name", "data_owner_email", "operator_name", "operator_email", "chief_scientist_name", "chief_scientist_email", "override_depth_offset", "enable_descent_filter", "filtered_project", "time_duration_check", "ctd_check", "data_license", "privacy_duration", "visible_duration", "public_duration", "instrument_model", "serial_number", "ecotaxa_project_name", "project_creation_utc_date_time", "nbr_sample", "nbr_ctd_sample"]
 
         return await this.getProjects(options, filter_params_restricted, sort_param_restricted, this.order_by_allow_params, this.filter_operator_allow_params, with_sample_counts)
     }
@@ -165,6 +165,7 @@ export class ProjectRepositoryImpl implements ProjectRepository {
             filtered_project: public_project.filtered_project,
             time_duration_check: public_project.time_duration_check,
             ctd_check: public_project.ctd_check,
+            data_license: public_project.data_license,
             privacy_duration: public_project.privacy_duration,
             visible_duration: public_project.visible_duration,
             public_duration: public_project.public_duration,
@@ -203,6 +204,7 @@ export class ProjectRepositoryImpl implements ProjectRepository {
             filtered_project: project.filtered_project,
             time_duration_check: project.time_duration_check,
             ctd_check: project.ctd_check,
+            data_license: project.data_license,
             privacy_duration: project.privacy_duration,
             visible_duration: project.visible_duration,
             public_duration: project.public_duration,

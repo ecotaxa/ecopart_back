@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { check, validationResult, query } from 'express-validator';
 import { IMiddlewareProjectValidation } from '../interfaces/middleware/project-validation';
 import { PROJECTS_QC_STATES_MAX } from '../../domain/use-cases/project/get-projects-qc-states';
+import { DATA_LICENSES } from '../../domain/entities/project';
 
 
 // The path is joined to the import folder: a ".." segment would let it point anywhere on the server.
@@ -92,6 +93,9 @@ export class MiddlewareProjectValidation implements IMiddlewareProjectValidation
 
         check('ctd_check').optional()
             .isBoolean().withMessage('CTD check must be a boolean value.'),
+
+        check('data_license').optional()
+            .isIn([...DATA_LICENSES]).withMessage(`Data license must be one of ${DATA_LICENSES.join(', ')}.`),
 
         // Privacy duration Validation
         check('privacy_duration').default(2)
@@ -269,6 +273,9 @@ export class MiddlewareProjectValidation implements IMiddlewareProjectValidation
 
         check('ctd_check').optional()
             .isBoolean().withMessage('CTD check must be a boolean value.'),
+
+        check('data_license').optional()
+            .isIn([...DATA_LICENSES]).withMessage(`Data license must be one of ${DATA_LICENSES.join(', ')}.`),
 
         // Privacy duration Validation
         check('privacy_duration').optional()

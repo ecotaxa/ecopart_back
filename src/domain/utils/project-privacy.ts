@@ -1,5 +1,14 @@
 import { ProjectPrivacyLevel } from "../entities/project";
 
+// The name users know each status by, in the front and in the exports (metadata/projects.tsv). The
+// ids are the former names: what was visible is now called public, public open, and open open+.
+export const PRIVACY_LEVEL_NAMES: Record<ProjectPrivacyLevel, string> = {
+    private: "private",
+    visible: "public",
+    public: "open",
+    open: "open+",
+};
+
 function monthsBetween(from: Date, to: Date): number {
     const years = to.getUTCFullYear() - from.getUTCFullYear();
     const months = to.getUTCMonth() - from.getUTCMonth();

@@ -38,10 +38,11 @@ export const PROJECT_COLUMN_DESCRIPTIONS: Array<[string, string, string]> = [
     ["project_enable_descent_filter", "Whether data collected during ascending portions is removed. Useful in regular profiles when the instrument is supposed to be descending regularly but is sometimes going back up because of waves/swell and these portions need to be removed to avoid sampling disturbed water.", "EcoPart project-creation form."],
     ["project_creation_utc_date_time", "ISO UTC timestamp of project creation in EcoPart.", "EcoPart DB (auto at row insert)."],
     ["project_export_utc_date_time", "ISO UTC timestamp of the export event. Same value on every row of the file.", "Captured once at export-task start."],
-    ["project_privacy", "Current level of privacy of the project: `private`, `visible`, `public`, or `open`. `private`: only users explicitly added to the project know it exists. `visible`: all users see the project but cannot download it. `public`: particle data can be downloaded. `open`: classifications from EcoTaxa can be downloaded. Enforced by the binned export: a registered user who is not a member of the project can export its particle data only when it is `public` or `open`. The raw-data export does not use it: it stays restricted to the project's members and to admins.", "Derived at export time from `project_creation_utc_date_time` + the three delays below."],
-    ["project_privacy_delay", "Time delay in months, counted from the acquisition date of the project's oldest sample (as in legacy EcoPart), before switching it from `private` to `visible`.", "EcoPart project-creation form."],
-    ["project_general_download_delay", "Same delay (months) for switching from `visible` to `public`.", "EcoPart project-creation form."],
-    ["project_ecotaxa_classification_download_delay", "Same delay (months) for switching from `public` to `open`.", "EcoPart project-creation form."],
+    ["project_privacy", "Current level of privacy of the project: `private`, `public`, `open`, or `open+`. `private`: other users see the project's metadata and stats but not its samples. `public`: other users also see its samples and QC graphs but cannot download them. `open`: particle data can be downloaded. `open+`: classifications from EcoTaxa can be downloaded. Enforced by the binned export: a registered user who is not a member of the project can export its particle data only when it is `open` or `open+`. The raw-data export does not use it: it stays restricted to the project's members and to admins.", "Derived at export time from `project_creation_utc_date_time` + the three delays below."],
+    ["project_privacy_delay", "Time delay in months, counted from the acquisition date of the project's oldest sample (as in legacy EcoPart), before switching it from `private` to `public`.", "EcoPart project-creation form."],
+    ["project_general_download_delay", "Same delay (months) for switching from `public` to `open`.", "EcoPart project-creation form."],
+    ["project_ecotaxa_classification_download_delay", "Same delay (months) for switching from `open` to `open+`.", "EcoPart project-creation form."],
+    ["project_data_license", "License under which the project data may be reused, as an SPDX identifier: `CC-BY-4.0` (Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/), `CC0-1.0` (public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/) or `CC-BY-NC-4.0` (Attribution-NonCommercial 4.0, https://creativecommons.org/licenses/by-nc/4.0/).", "EcoPart project form, `CC-BY-4.0` by default."],
     ["project_managers", "Names and emails of EcoPart project's managers (people allowed to import and modify data in the project). Serialized as `Name <email>; Name <email>`.", "EcoPart `privilege` table joined with `user`."],
     ["project_members", "Names and emails of EcoPart project's members (people allowed to view and export the project's data). Same format as `project_managers`.", "EcoPart `privilege` table joined with `user`."],
 ];
@@ -130,6 +131,9 @@ export function formatTable(rows: Array<[string, string, string]>, columns: Tabl
     return lines.join("\n");
 }
 
+// Stated before the contents of both READMEs: the data of each project come with its own license.
+export const DATA_LICENSE_NOTICE = "The data of each project are distributed under the license of the `project_data_license` column of `metadata/projects.tsv` (CC BY 4.0 unless its managers chose otherwise): reuse them under its terms, citing the project and its data owner.";
+
 // How a TSV table is written, as every product's README states it: the metadata tables of every
 // export, and the particle table of a binned export asked in TSV.
 export const TSV_CONVENTIONS = "Every TSV is UTF-8, tab-separated, with one header row. Cells with embedded tabs/CR/LF are sanitised to a single space (no quoting). Booleans serialise as `true` / `false`; missing values are empty cells. Timestamps are ISO 8601 UTC.";
@@ -141,6 +145,10 @@ export function renderReadme(export_types: RawExportType[]): string {
     parts.push("# EcoPart raw data export");
     parts.push("");
     parts.push(`This archive bundles raw data + metadata for the samples you exported. ${TSV_CONVENTIONS}`);
+    parts.push("");
+    parts.push("## License");
+    parts.push("");
+    parts.push(has("metadata") ? DATA_LICENSE_NOTICE : "The data of each project are distributed under the license chosen by its managers, given by the `project_data_license` column of `metadata/projects.tsv`: export the metadata too to get it.");
     parts.push("");
     parts.push("## Contents");
     parts.push("");
